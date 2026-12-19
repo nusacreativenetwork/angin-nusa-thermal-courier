@@ -1,95 +1,49 @@
-// ANGIN NUSA — screenshot staging: deterministic scenes rendered by the game's
-// own code (used by ?shot= in the browser and by the repo's shot tool in Node).
-// Each scene places the plane on a real mission route so the twist reads in 2s:
-// chase view, spiral thermal, gold target ring over the destination island,
-// storm wall, and the full altitude/speed/heading HUD.
+// Deterministic screenshot staging: ?shot=cover|thermal|storm|title
+import { makeWorld } from './world.js';
+import { ISLANDS, MISSIONS, WEATHERS } from './data.js';
 
-import { newProfile, startMission, step, botInput, bearingTo } from './world.js';
-import { ISLANDS } from './data.js';
-
-function staged(missionIdx, back, alt) {
-  const profile = newProfile();
-  profile.coins = 640; profile.unlocked = 24;
-  profile.upgrades = { engine: 2, wing: 2, tank: 1, hull: 1 };
-  const state = startMission(profile, missionIdx);
-  const to = ISLANDS[state.mission.to];
-  const from = ISLANDS[state.mission.from];
-  state.phase = 'deliver';
-  state.targetRing = { x: to.x, z: to.z, alt: Math.max(330, to.peak * 0.82 + 170), r: 125 };
-  const ang = bearingTo(from.x, from.z, to.x, to.z);
-  state.plane.x = to.x - Math.sin(ang) * back;
-  state.plane.z = to.z - Math.cos(ang) * back;
-  state.plane.heading = ang;
-  state.plane.alt = alt;
-  return { state, profile, to, from, ang };
+function base(missionIdx, weatherId){
+  const w=makeWorld(missionIdx,{engine:2,tank:2,hull:1,wing:2},7);
+  w.weather=WEATHERS.find(x=>x.id===weatherId)||WEATHERS[0];
+  w.time=4.2; w.plane.prop=1.1;
+  return w;
 }
+function clouds(w,list){ w.clouds=list.map(([x,y,alt,s],i)=>({x,y,alt,s,seed:i*13.7+3})); }
 
-export function stageShot(name) {
-  if (name === 'cover') {
-    const { state, profile, to, ang } = staged(5, 1650, 460);
-    // one hero thermal just left of the nose, destination ring ahead-right
-    const th = state.thermals[0];
-    th.x = state.plane.x + Math.sin(ang - 0.32) * 820;
-    th.z = state.plane.z + Math.cos(ang - 0.32) * 820;
-    state.thermals = [th];
-    state.rings = state.rings.slice(0, 2);
-    state.plane.speed = 74; state.plane.throttle = 0.78; state.plane.roll = -0.24;
-    state.score = 840; state.ringsHit = 3;
-    state.message = 'Naik spiral thermal, antar paket ke ' + to.name;
-    state.msgT = 9;
-    return { state, profile, t: 2.4 };
+export function stageShot(name){
+  const tag=w=>{w.shot=name;return w;};
+  if(name==='thermal'){
+    const w=base(8,'cerah');
+    w.mission={...MISSIONS[8],id:9,from:7,to:8,cargo:'kopi arabika',title:'Misi 9: Tiga → Emas',client:'Warung Kopi',dist:18.5,reward:210};
+    Object.assign(w.plane,{x:250,y:-2300,alt:1080,heading:0.16,speed:78,throttle:0.28,pitch:0.16,bank:0.44,vspeed:6.4,fuel:31,hull:96});
+    w.cargo='carried'; w.ring={x:900,y:900,alt:560,kind:'deliver'};
+    w.thermals=[{x:760,y:-920,r:430,power:4.6,phase:0.7},{x:-900,y:-200,r:340,power:3.4,phase:2.4},{x:2300,y:500,r:360,power:3.8,phase:4.1}];
+    w.storms=[{x:4300,y:1800,r:800,phase:1.2}];
+    w.inThermal=true; w.suppressThermalLabel=true; w.score=1240;
+    clouds(w,[[-900,-600,1350,1.1],[2400,-900,1250,1.3],[-1600,900,1500,1.5],[3000,1200,1450,1.2],[200,2400,1600,1.6]]);
+    return {world:tag(w),mode:'flight',banner:'+THERMAL LIFT — naik gratis, hemat bahan bakar'};
   }
-  if (name === 'thermal') {
-    const { state, profile, to, ang } = staged(11, 1900, 400);
-    const th = state.thermals[0];
-    th.x = state.plane.x + Math.sin(ang + 0.1) * 520;
-    th.z = state.plane.z + Math.cos(ang + 0.1) * 520;
-    state.thermals = [th];
-    state.rings = [];
-    state.plane.speed = 58; state.plane.throttle = 0.22; state.plane.roll = 0.4; state.plane.pitch = 0.3;
-    state.inThermal = true; state.score = 1260; state.ringsHit = 4;
-    state.message = 'Di dalam thermal: naik gratis, bahan bakar awet';
-    state.msgT = 9;
-    void to;
-    return { state, profile, t: 4.1 };
+  if(name==='storm'){
+    const w=base(14,'badai');
+    w.mission={...MISSIONS[14],id:15,from:10,to:14,cargo:'obat desa'};
+    Object.assign(w.plane,{x:1650,y:-2700,alt:980,heading:0.30,speed:88,throttle:0.78,pitch:-0.04,bank:-0.30,vspeed:-1.2,fuel:19,hull:62});
+    w.cargo='carried'; w.ring={x:3950,y:950,alt:720,kind:'deliver'};
+    w.thermals=[{x:-300,y:600,r:330,power:2.2,phase:1.9}];
+    w.storms=[{x:3400,y:-150,r:900,phase:0.4},{x:4700,y:2400,r:780,phase:2.8},{x:-600,y:2200,r:700,phase:4.4}];
+    w.score=860;
+    clouds(w,[[-600,-400,1200,1.4],[3600,-1200,1150,1.5],[800,2200,1400,1.7]]);
+    return {world:tag(w),mode:'flight',banner:'PERINGATAN: DINDING BADAI — belok kiri!',bannerWarn:true};
   }
-  if (name === 'storm') {
-    const { state, profile, ang } = staged(2, 2300, 540);
-    const s = state.storms[0] || { x: 0, z: 0, r: 520, phase: 1 };
-    s.x = state.plane.x + Math.sin(ang + 0.06) * 1150;
-    s.z = state.plane.z + Math.cos(ang + 0.06) * 1150;
-    s.r = 560;
-    state.storms = [s];
-    const th = state.thermals[0];
-    th.x = state.plane.x + Math.sin(ang - 0.55) * 900;
-    th.z = state.plane.z + Math.cos(ang - 0.55) * 900;
-    state.thermals = [th];
-    state.rings = [];
-    state.plane.speed = 82; state.plane.throttle = 0.9; state.plane.roll = 0.18;
-    state.score = 610; state.ringsHit = 2; state.hull = 78;
-    state.message = 'Dinding badai di depan — putari atau naik di atasnya';
-    state.msgT = 9;
-    return { state, profile, t: 1.7 };
-  }
-  if (name === 'title') {
-    const { state, profile, ang } = staged(5, 2100, 500);
-    const th = state.thermals[0];
-    th.x = state.plane.x + Math.sin(ang - 0.3) * 950;
-    th.z = state.plane.z + Math.cos(ang - 0.3) * 950;
-    state.thermals = [th];
-    state.rings = [];
-    state.plane.speed = 70; state.plane.roll = -0.16;
-    state.msgT = 0;
-    return { state, profile, t: 3.2 };
-  }
-  // win: fly mission 6 with the autopilot, fall back to a staged result
-  const profile = newProfile();
-  const state = startMission(profile, 5);
-  for (let i = 0; i < 60 * 180 && !['done', 'crashed', 'dry'].includes(state.phase); i++) step(state, botInput(state), 1 / 60);
-  if (state.phase !== 'done') {
-    state.phase = 'done'; state.stars = 3; state.score = 1840;
-    state.reward = 168; state.ringsHit = 5; state.thermalTime = 21;
-  }
-  state.message = 'Terkirim ke ' + ISLANDS[state.mission.to].name + '!';
-  return { state, profile, t: 5.0 };
+  // cover + title share the hero composition
+  const w=base(8,'cerah');
+  w.mission={...MISSIONS[8],id:9,from:7,to:8,cargo:'kopi arabika',title:'Misi 9: Tiga → Emas',client:'Warung Kopi',dist:18.5,reward:210};
+  Object.assign(w.plane,{x:855,y:-3250,alt:900,heading:0.045,speed:96,throttle:0.72,pitch:0.05,bank:-0.13,vspeed:1.8,fuel:38,hull:100});
+  w.cargo='carried'; w.ring={x:895,y:-1350,alt:600,kind:'deliver'};
+  w.thermals=[{x:1900,y:-1450,r:390,power:4.2,phase:0.9},{x:-450,y:-1600,r:340,power:3.6,phase:2.9},{x:300,y:2300,r:400,power:4.4,phase:5.0}];
+  w.storms=[{x:5200,y:1500,r:800,phase:1.5}];
+  w.score=1480;
+  clouds(w,[[-1400,-900,1320,1.1],[2900,-700,1240,1.25],[-2100,900,1520,1.5],[3500,1600,1460,1.3],[-400,3000,1680,1.65],[2300,3200,1600,1.45]]);
+  if(name==='title') return {world:tag(w),mode:'title',save:{coins:1240,done:[1,2,3,4,5,6,7,8],upgrades:{engine:2,tank:2,hull:1,wing:2}}};
+  return {world:tag(w),mode:'flight'};
 }
+export const SHOT_NAMES=['cover','thermal','storm','title'];

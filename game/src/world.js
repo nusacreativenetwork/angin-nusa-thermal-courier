@@ -1,254 +1,168 @@
-// ANGIN NUSA — flight simulation: chase-cam courier plane over the archipelago.
-// Pure state + step(); render.js draws it, main.js feeds it keys. Deterministic
-// per mission seed so the autotest bot and screenshot staging are stable.
+// Flight model + world simulation. Pure logic (no DOM) so Node autotest can import it.
+import { ISLANDS, MISSIONS, WEATHERS } from './data.js';
 
-import { ISLANDS, MISSIONS, WEATHERS, UPGRADES } from './data.js';
+export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+export const lerp=(a,b,t)=>a+(b-a)*t;
+export function mulberry(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296;};}
+export const headingDeg=h=>((h*180/Math.PI)%360+360)%360;
+export function angleDiff(a,b){let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d;}
 
-export function mulberry(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function bearingTo(x, z, tx, tz) {
-  // heading: 0 = north (+z), clockwise east (+x)
-  return Math.atan2(tx - x, tz - z);
-}
-export function angDiff(a, b) {
-  let d = a - b;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return d;
-}
-export const dist2d = (x, z, tx, tz) => Math.hypot(tx - x, tz - z);
-
-export function newProfile() {
-  return { coins: 0, unlocked: 1, upgrades: { engine: 0, wing: 0, tank: 0, hull: 0 }, stars: {} };
-}
-
-export function startMission(profile, missionIdx) {
-  const mission = MISSIONS[missionIdx];
-  const weather = WEATHERS[mission.weather];
-  const rng = mulberry(1000 + mission.id * 77);
-  const from = ISLANDS[mission.from], to = ISLANDS[mission.to];
-
-  // Thermals: spiral columns along the route, offset so the pilot must hunt them.
-  const thermals = [];
-  const nT = 5 + Math.floor(mission.dist / 700);
-  for (let i = 0; i < nT; i++) {
-    const t = (i + 0.5) / nT;
-    const px = from.x + (to.x - from.x) * t, pz = from.z + (to.z - from.z) * t;
-    const off = (rng() - 0.5) * 1400;
-    const ang = bearingTo(from.x, from.z, to.x, to.z) + Math.PI / 2;
-    thermals.push({
-      x: px + Math.sin(ang) * off, z: pz + Math.cos(ang) * off,
-      r: 190 + rng() * 90, strength: (7 + rng() * 5) * weather.thermal, phase: rng() * 6.28,
-    });
+export function makeWorld(missionIdx=0, upgrades={engine:0,tank:0,hull:0,wing:0}, seed=7){
+  const m = MISSIONS[clamp(missionIdx,0,59)];
+  const a=ISLANDS[m.from], b=ISLANDS[m.to];
+  const weather = WEATHERS.find(w=>w.id===m.weather) || WEATHERS[0];
+  const rnd = mulberry(seed*1000+m.id);
+  // Thermals scattered along the route + a few free ones.
+  const thermals=[];
+  for(let i=0;i<7;i++){
+    const t=0.12+0.76*(i/6)+(rnd()-0.5)*0.06;
+    thermals.push({x:lerp(a.x,b.x,t)+(rnd()-0.5)*900, y:lerp(a.y,b.y,t)+(rnd()-0.5)*900, r:340+rnd()*160, power:(2.6+rnd()*2.2)*weather.thermal, phase:rnd()*6.28});
   }
-  // Storm walls: dark bands across the route on stormy missions.
-  const storms = [];
-  const nS = weather.storm > 0.6 ? 3 : weather.storm > 0.15 ? 1 : 0;
-  for (let i = 0; i < nS; i++) {
-    const t = 0.3 + i * 0.25 + rng() * 0.08;
-    storms.push({
-      x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t,
-      r: 420 + rng() * 260, phase: rng() * 6.28,
-    });
+  // Storm cells (walls) offset from route, denser in bad weather.
+  const storms=[];
+  const nStorm = weather.storm>0.5?5:weather.storm>0?2:1;
+  for(let i=0;i<nStorm;i++){
+    const t=0.25+0.6*rnd();
+    const side=rnd()>0.5?1:-1;
+    storms.push({x:lerp(a.x,b.x,t)+side*(700+rnd()*900), y:lerp(a.y,b.y,t)+(rnd()-0.5)*1400, r:650+rnd()*450, phase:rnd()*6.28});
   }
-  // Bonus rings (optional score) strung along the route at cruise altitude.
-  const rings = [];
-  for (let i = 0; i < 6; i++) {
-    const t = (i + 1) / 7;
-    rings.push({
-      x: from.x + (to.x - from.x) * t + (rng() - 0.5) * 500,
-      z: from.z + (to.z - from.z) * t + (rng() - 0.5) * 500,
-      alt: 260 + rng() * 260, r: 85, taken: false,
-    });
-  }
-
-  const up = profile.upgrades;
+  const clouds=[];
+  for(let i=0;i<46;i++) clouds.push({x:-6500+rnd()*13000, y:-4200+rnd()*10000, alt:950+rnd()*750, s:0.7+rnd()*1.5, seed:rnd()*100});
+  const heading=Math.atan2(b.x-a.x, b.y-a.y); // 0 = north (+y), clockwise
   return {
-    mission, weather, thermals, storms, rings,
-    plane: {
-      x: from.x, z: from.z - from.r * 1.15, alt: Math.max(360, from.peak * 0.82 + 190),
-      heading: bearingTo(from.x, from.z, to.x, to.z),
-      speed: 52, pitch: 0, roll: 0, throttle: 0.62,
-    },
-    fuel: mission.fuel * (1 + up.tank * 0.16),
-    fuelMax: mission.fuel * (1 + up.tank * 0.16),
-    hull: 100, phase: 'pickup', // pickup -> deliver -> done | crashed | dry
-    time: 0, score: 0, ringsHit: 0, thermalTime: 0, inThermal: false,
-    message: `Ambil paket ${mission.cargo} di ${from.name} — terbang lewat ring emas`,
-    msgT: 6, shake: 0, windDir: rng() * 6.28,
-    targetRing: { x: from.x, z: from.z, alt: Math.max(330, from.peak * 0.82 + 170), r: 120 },
-    upgrades: { ...up },
+    mission:m, weather, upgrades:{...upgrades}, seed,
+    plane:{ x:a.x, y:a.y, alt:520, heading, speed:72, throttle:0.62, pitch:0, bank:0, vspeed:0,
+            fuel: 40+upgrades.tank*22, fuelMax:40+upgrades.tank*22,
+            hull: 100+upgrades.hull*25, hullMax:100+upgrades.hull*25, prop:0 },
+    cargo:'pickup', // pickup -> carried -> delivered
+    ring:{ x:a.x, y:a.y, alt:a.h+340, kind:'pickup' },
+    thermals, storms, clouds,
+    time:0, score:0, message:'', messageT:0, inThermal:false, inStorm:false, stall:false,
+    state:'flying', // flying | delivered | crashed
+    stats:{thermalTime:0, fuelUsed:0, minHull:100},
   };
 }
-
-export function targetOf(state) {
-  const isl = ISLANDS[state.phase === 'pickup' ? state.mission.from : state.mission.to];
-  return isl;
+export function setRingToDestination(w){
+  const b=ISLANDS[w.mission.to];
+  w.ring={x:b.x,y:b.y,alt:b.h+340,kind:'deliver'};
 }
-
-// input: {pitch:-1..1, roll:-1..1, throttle:-1..1}  (pitch + = climb)
-export function step(state, input, dt) {
-  if (state.phase === 'done' || state.phase === 'crashed' || state.phase === 'dry') return state;
-  const p = state.plane, up = state.upgrades;
-  state.time += dt;
-  if (state.msgT > 0) state.msgT -= dt;
-
-  // --- flight model: arcade but honest (energy, stall, thermal lift) ---
-  p.throttle = clamp(p.throttle + input.throttle * dt * 0.55, 0, 1);
-  const maxSpeed = 78 + up.engine * 7;
-  const targetSpeed = 26 + p.throttle * (maxSpeed - 26) - p.pitch * 16;
-  p.speed += (targetSpeed - p.speed) * Math.min(1, dt * 0.55);
-  p.roll += ((input.roll * 0.95) - p.roll) * Math.min(1, dt * 4.5);
-  p.pitch += ((input.pitch * 0.55) - p.pitch) * Math.min(1, dt * 3.2);
-  p.heading += Math.sin(p.roll) * dt * (0.62 + p.speed / 220);
-
-  // thermal lift: inside a spiral column the air itself carries you up, free.
-  state.inThermal = false;
-  let lift = 0;
-  const wingR = 1 + up.wing * 0.22;
-  for (const t of state.thermals) {
-    const d = dist2d(p.x, p.z, t.x, t.z);
-    if (d < t.r * wingR && p.alt < 950) {
-      const core = 1 - d / (t.r * wingR);
-      lift = Math.max(lift, t.strength * (0.45 + core) * (1 + up.wing * 0.14));
-      state.inThermal = true;
+export function stepWorld(w, input, dt){
+  if(w.state!=='flying') return w;
+  const p=w.plane, up=w.upgrades;
+  dt=Math.min(dt,0.05); w.time+=dt; p.prop+=dt*(8+p.throttle*40);
+  // Controls: input {pitch:-1..1 (up+), bank:-1..1, throttle:-1..1}
+  p.throttle=clamp(p.throttle+(input.throttle||0)*dt*0.55,0,1);
+  const targetBank=clamp(input.bank||0,-1,1)*0.85;
+  p.bank=lerp(p.bank,targetBank,1-Math.exp(-dt*3.2));
+  const targetPitch=clamp(input.pitch||0,-1,1)*0.42;
+  p.pitch=lerp(p.pitch,targetPitch,1-Math.exp(-dt*2.6));
+  // Speed: engine vs drag vs climb.
+  const maxSpeed=118+up.engine*14;
+  const accel=(p.throttle*maxSpeed - p.speed)*0.35 - Math.sin(p.pitch)*46;
+  p.speed=clamp(p.speed+accel*dt,0,175);
+  const stallSpeed=44-up.wing*3;
+  w.stall=p.speed<stallSpeed;
+  // Turn from bank; wind drift.
+  const turnRate=Math.tan(p.bank)*0.55*clamp(p.speed/80,0.3,1.4);
+  p.heading+=turnRate*dt;
+  const v=p.speed*0.514; // knots -> m/s-ish world units/s scaled
+  const windDir=2.2, wind=w.weather.wind*0.35;
+  p.x+=Math.sin(p.heading)*v*dt*2.1 + Math.sin(windDir)*wind*dt;
+  p.y+=Math.cos(p.heading)*v*dt*2.1 + Math.cos(windDir)*wind*dt;
+  // Vertical: pitch lift, sink, thermal, stall drop.
+  let vs=Math.sin(p.pitch)*p.speed*0.16 - 1.6 + (p.throttle-0.45)*2.2;
+  w.inThermal=false;
+  for(const t of w.thermals){
+    const d=Math.hypot(p.x-t.x,p.y-t.y);
+    if(d<t.r && p.alt<2400){ const k=1-d/t.r; vs+=t.power*(0.4+0.6*k)*(1+up.wing*0.16); w.inThermal=true; }
+  }
+  if(w.inThermal){ w.stats.thermalTime+=dt; w.score+=dt*6; }
+  if(w.stall) vs-=7;
+  p.vspeed=lerp(p.vspeed,vs,1-Math.exp(-dt*2));
+  p.alt+=p.vspeed*dt*3.2;
+  // Fuel: throttle burns; thermal climbing is free (that's the twist).
+  const burn=(0.22+p.throttle*1.05)*(w.inThermal?0.30:1)*dt*0.30;
+  p.fuel=Math.max(0,p.fuel-burn); w.stats.fuelUsed+=burn;
+  if(p.fuel<=0){ p.throttle=0; say(w,'⛽ Bahan bakar habis! Meluncur ke ring!'); }
+  // Storm damage + turbulence.
+  w.inStorm=false;
+  for(const s of w.storms){
+    const d=Math.hypot(p.x-s.x,p.y-s.y);
+    if(d<s.r){ w.inStorm=true; const k=1-d/s.r;
+      p.hull-=(1.4+4.6*k)*w.weather.storm*dt*(1-up.hull*0.11);
+      p.bank+=Math.sin(w.time*7+s.phase)*dt*0.7*k;
+      p.alt+=Math.sin(w.time*5.3+s.phase)*dt*26*k;
     }
   }
-  if (state.inThermal) { state.thermalTime += dt; state.score += dt * 6; }
-
-  const climb = p.pitch * p.speed * 0.52 + lift - (p.speed < 34 ? (34 - p.speed) * 0.55 : 0);
-  p.alt += climb * dt;
-
-  // wind + storm turbulence
-  const w = state.weather;
-  p.x += Math.sin(state.windDir) * w.wind * dt;
-  p.z += Math.cos(state.windDir) * w.wind * dt;
-  state.shake = Math.max(0, state.shake - dt * 2.2);
-  for (const s of state.storms) {
-    const d = dist2d(p.x, p.z, s.x, s.z);
-    if (d < s.r && p.alt < 780) {
-      const bite = (1 - d / s.r) * (1 - up.hull * 0.16);
-      state.hull -= bite * dt * 13;
-      state.shake = Math.min(1, state.shake + dt * 3);
-      p.heading += Math.sin(state.time * 7 + s.phase) * dt * 0.5 * bite;
-      p.alt -= bite * dt * 26;
-      if (state.msgT <= 0) { state.message = 'Dinding badai! Naik lewat thermal atau putari tepinya'; state.msgT = 3; }
-    }
+  if(w.inStorm) say(w,'⚠ DINDING BADAI — keluar sekarang!');
+  w.stats.minHull=Math.min(w.stats.minHull,p.hull);
+  // Ground / sea / island collision.
+  const ground=groundHeight(p.x,p.y);
+  if(p.alt<=Math.max(24,ground+18)){
+    if(p.speed<62 && Math.abs(p.vspeed)<6 && ground>40){ p.alt=ground+18; p.speed*=0.92; say(w,'Mendarat kasar di pantai…'); }
+    else { w.state='crashed'; say(w, ground>40?'💥 Menabrak pulau!':'💥 Jatuh ke laut!'); }
   }
-
-  p.x += Math.sin(p.heading) * p.speed * dt;
-  p.z += Math.cos(p.heading) * p.speed * dt;
-
-  // fuel: throttle burns it; gliding in a thermal is nearly free
-  const burn = (0.34 + p.throttle * 1.05) * (state.inThermal ? 0.25 : 1);
-  state.fuel -= burn * dt;
-
-  // sea / terrain collision
-  const ground = groundHeight(p.x, p.z);
-  if (p.alt <= ground + 6) {
-    if (ground > 4 && p.speed < 46 && Math.abs(p.pitch) < 0.25) {
-      p.alt = ground + 6; p.speed = Math.max(0, p.speed - dt * 30); // rough landing roll
-      if (p.speed < 8) { state.phase = 'crashed'; state.message = 'Mendarat darurat — paket tidak sampai.'; }
-    } else {
-      state.phase = 'crashed';
-      state.message = ground > 4 ? 'Menabrak lereng pulau.' : 'Jatuh ke laut. Thermal adalah temanmu.';
-    }
-    return state;
+  if(p.hull<=0){ w.state='crashed'; say(w,'💥 Lambung hancur diterjang badai!'); }
+  p.alt=clamp(p.alt,0,3200);
+  // Ring pickup / delivery.
+  const rd=Math.hypot(p.x-w.ring.x,p.y-w.ring.y), rAlt=Math.abs(p.alt-w.ring.alt);
+  if(rd<300 && rAlt<260){
+    if(w.cargo==='pickup'){ w.cargo='carried'; setRingToDestination(w); w.score+=150;
+      say(w,`📦 Paket ${w.mission.cargo} terambil! Antar ke ${ISLANDS[w.mission.to].name}`); }
+    else if(w.cargo==='carried'){ w.cargo='delivered'; w.state='delivered';
+      const fuelBonus=Math.round(p.fuel*3), timeBonus=Math.max(0,Math.round((w.mission.par-w.time)*2));
+      w.score+=w.mission.reward+fuelBonus+timeBonus+Math.round(w.stats.thermalTime*8);
+      say(w,`🎉 Terkirim! +${w.mission.reward} koin`); }
   }
-  p.alt = Math.min(p.alt, 1150);
-  if (state.hull <= 0) { state.phase = 'crashed'; state.message = 'Rangka patah diterjang badai.'; return state; }
-  if (state.fuel <= 0 && !state.inThermal && p.alt < 120) {
-    state.phase = 'dry'; state.message = 'Bahan bakar habis. Naik thermal untuk menghemat bahan bakar.';
-    return state;
-  }
-  state.fuel = Math.max(0, state.fuel);
-
-  // bonus rings
-  for (const r of state.rings) {
-    if (!r.taken && dist2d(p.x, p.z, r.x, r.z) < r.r && Math.abs(p.alt - r.alt) < 95) {
-      r.taken = true; state.ringsHit++; state.score += 120;
-      state.message = `Ring bonus! +120 (${state.ringsHit}/6)`; state.msgT = 2.5;
-    }
-  }
-
-  // objective ring: pickup, then delivery
-  const tr = state.targetRing;
-  if (dist2d(p.x, p.z, tr.x, tr.z) < tr.r && Math.abs(p.alt - tr.alt) < 185) {
-    if (state.phase === 'pickup') {
-      const to = ISLANDS[state.mission.to];
-      state.phase = 'deliver';
-      state.targetRing = { x: to.x, z: to.z, alt: Math.max(330, to.peak * 0.82 + 170), r: 125 };
-      state.score += 200;
-      state.message = `Paket ${state.mission.cargo} terambil! Antar ke ${to.name} (${state.mission.note})`;
-      state.msgT = 5;
-    } else if (state.phase === 'deliver') {
-      state.phase = 'done';
-      const timeBonus = Math.max(0, Math.round((state.mission.par * 2.2 - state.time) * 4));
-      const fuelBonus = Math.round(state.fuel * 5);
-      state.score += 500 + timeBonus + fuelBonus + state.hull * 2;
-      state.reward = state.mission.reward + state.ringsHit * 15 + Math.round(state.fuel);
-      state.stars = state.score > 1500 ? 3 : state.score > 1000 ? 2 : 1;
-      state.message = `Terkirim ke ${ISLANDS[state.mission.to].name}!`;
-    }
-  }
-  return state;
+  if(w.messageT>0) w.messageT-=dt;
+  return w;
 }
-
-export function groundHeight(x, z) {
-  let h = 0;
-  for (const isl of ISLANDS) {
-    const d = dist2d(x, z, isl.x, isl.z);
-    if (d < isl.r) {
-      const t = 1 - d / isl.r;
-      h = Math.max(h, isl.peak * t * t * 0.82 + 10 * t);
+function say(w,msg){ if(w.message!==msg||w.messageT<=0){w.message=msg;w.messageT=3.2;} }
+export function groundHeight(x,y){
+  let g=0;
+  for(const isl of ISLANDS){ const d=Math.hypot(x-isl.x,y-isl.y);
+    if(d<isl.r) g=Math.max(g, isl.h*Math.pow(1-d/isl.r,1.4)); }
+  return g;
+}
+export function distToRing(w){ return Math.hypot(w.plane.x-w.ring.x,w.plane.y-w.ring.y); }
+export function bearingToRing(w){ return Math.atan2(w.ring.x-w.plane.x, w.ring.y-w.plane.y); }
+// Autopilot used by autotest (and the in-game "A" assist): steer to ring, manage alt/speed,
+// detour toward a thermal when low on fuel/altitude.
+export function autopilotInput(w){
+  const p=w.plane;
+  let tx=w.ring.x, ty=w.ring.y, tAlt=w.ring.alt;
+  if((p.fuel<p.fuelMax*0.20 && p.alt<1000) || p.alt<400){
+    let best=null,bd=1e9;
+    for(const t of w.thermals){ const d=Math.hypot(p.x-t.x,p.y-t.y); if(d<bd){bd=d;best=t;} }
+    if(best && bd>260 && p.alt<1250){ tx=best.x; ty=best.y; tAlt=1350; }
+    else if(best && bd<=340){ // circle inside thermal
+      const a=Math.atan2(p.x-best.x,p.y-best.y)+0.9;
+      tx=best.x+Math.sin(a)*190; ty=best.y+Math.cos(a)*190; tAlt=1350;
     }
   }
-  return h;
+  // Storm avoidance: push target away from storm centres ahead.
+  for(const s of w.storms){ const d=Math.hypot(p.x-s.x,p.y-s.y);
+    if(d<s.r+260 && Math.hypot(p.x-w.ring.x,p.y-w.ring.y)>800){ tx+=(p.x-s.x)/(d||1)*650; ty+=(p.y-s.y)/(d||1)*650; } }
+  const want=Math.atan2(tx-p.x,ty-p.y);
+  const diff=angleDiff(want,p.heading);
+  const bank=clamp(diff*1.9,-1,1);
+  const altErr=tAlt-p.alt;
+  let pitch=clamp(altErr/420,-0.75,0.85) + (p.speed<58?-0.35:0);
+  const aheadGround=groundHeight(p.x+Math.sin(p.heading)*650,p.y+Math.cos(p.heading)*650);
+  if(aheadGround>p.alt-300) pitch=Math.max(pitch,0.75);
+  const ringDist=Math.hypot(p.x-w.ring.x,p.y-w.ring.y);
+  const wantSpeed=ringDist<1000?64:92;
+  const throttle = p.speed<wantSpeed-6?1:p.speed>wantSpeed+8?-1:0.1;
+  return {bank,pitch:clamp(pitch,-1,1),throttle};
 }
-
-export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-
-// Autopilot used by ?autotest=1: steer to the objective, hunt thermals when low.
-export function botInput(state) {
-  const p = state.plane;
-  let tx = state.targetRing.x, tz = state.targetRing.z, tAlt = state.targetRing.alt;
-  if (p.alt < 270) {
-    let best = null, bd = 1e9;
-    for (const t of state.thermals) {
-      const d = dist2d(p.x, p.z, t.x, t.z);
-      if (d < bd) { bd = d; best = t; }
-    }
-    if (best && bd > 60 && bd < 1500) { tx = best.x; tz = best.z; tAlt = 640; }
-  }
-  // skirt storm walls
-  for (const s of state.storms) {
-    const d = dist2d(p.x, p.z, s.x, s.z);
-    if (d < s.r + 260 && p.alt < 800) { tx += (p.x - s.x) * 1.4; tz += (p.z - s.z) * 1.4; tAlt = 850; }
-  }
-  const want = bearingTo(p.x, p.z, tx, tz);
-  const diff = angDiff(want, p.heading);
-  return {
-    roll: clamp(diff * 1.6, -1, 1),
-    pitch: clamp((tAlt - p.alt) / 160, -0.8, 0.9),
-    throttle: state.inThermal ? -1 : (p.alt < tAlt - 60 ? 1 : 0.15),
-  };
-}
-
-export function buyUpgrade(profile, id) {
-  const def = UPGRADES.find((u) => u.id === id);
-  const lvl = profile.upgrades[id];
-  if (!def || lvl >= def.max) return false;
-  const cost = def.cost[lvl + 1];
-  if (profile.coins < cost) return false;
-  profile.coins -= cost;
-  profile.upgrades[id] = lvl + 1;
-  return true;
+export function autotest(missionIdx=0, maxSeconds=420){
+  const w=makeWorld(missionIdx,{engine:1,tank:1,hull:1,wing:1},11);
+  // Start airborne offset from pickup island, like real play after takeoff.
+  w.plane.x-=Math.sin(w.plane.heading)*1500; w.plane.y-=Math.cos(w.plane.heading)*1500;
+  w.plane.alt=w.ring.alt;
+  let t=0; const dt=1/30;
+  while(w.state==='flying' && t<maxSeconds){ stepWorld(w,autopilotInput(w),dt); t+=dt; }
+  return {mission:w.mission.id,state:w.state,time:Math.round(t),score:Math.round(w.score),
+          fuelLeft:Math.round(w.plane.fuel),hull:Math.round(w.plane.hull),
+          thermalTime:Math.round(w.stats.thermalTime),cargo:w.cargo};
 }

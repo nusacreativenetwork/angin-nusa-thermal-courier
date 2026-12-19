@@ -1,165 +1,144 @@
-// ANGIN NUSA — Thermal Courier: main loop, screens, input, save, autotest.
-// Fly a courier plane island to island: grab the parcel ring, ride spiral
-// thermals to climb for free, skirt storm walls, deliver before fuel runs out.
-
-import { MISSIONS, UPGRADES, COUNTS } from './data.js';
-import { newProfile, startMission, step, botInput, buyUpgrade } from './world.js';
-import { W, H, drawFlight, drawTitle, drawHangar, drawMap, drawEnd } from './render.js';
-import { initAudio, updateAudio, sfx, toggleMute } from './audio.js';
+// ANGIN NUSA — Thermal Courier · main loop, screens, input, save.
+import { MISSIONS, UPGRADES } from './data.js';
+import { makeWorld, stepWorld, autopilotInput, clamp } from './world.js';
+import { drawScene, drawTitle, drawEnd, titleButtons } from './render.js';
 import { stageShot } from './shots.js';
+import { GameAudio } from './audio.js';
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-canvas.width = W; canvas.height = H;
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const statusEl=document.getElementById('status');
+const params=new URLSearchParams(location.search);
+const shot=params.get('shot');
+const audio=new GameAudio();
 
-const params = new URLSearchParams(location.search);
-let profile = load();
-let screen = 'title'; // title | fly | hangar | map | end
-let missionIdx = Math.min(profile.unlocked - 1, 59);
-let state = startMission(profile, missionIdx);
-let sel = 0, mapSel = missionIdx;
-let t = 0, last = performance.now();
-const keys = new Set();
-let prevPhase = state.phase, prevRings = 0, prevThermal = false;
+let save={coins:0,done:[],upgrades:{engine:0,tank:0,hull:0,wing:0},mission:0};
+try{ const raw=localStorage.getItem('angin-nusa-v2'); if(raw) save={...save,...JSON.parse(raw)}; }catch(e){}
+function persist(){ try{localStorage.setItem('angin-nusa-v2',JSON.stringify(save));}catch(e){} }
 
-function load() {
-  try {
-    const raw = localStorage.getItem('angin-nusa-save');
-    if (raw) return { ...newProfile(), ...JSON.parse(raw) };
-  } catch { /* fresh profile */ }
-  return newProfile();
+let mode='title'; // title | flight | end
+let missionIdx=clamp(save.mission||0,0,59);
+let world=makeWorld(missionIdx,save.upgrades,7);
+let paused=false, autopilot=false, banner='', bannerWarn=false;
+const keys={}; let mouse={x:0,y:0,down:false};
+let prevCargo=world.cargo, prevThermal=false, rewarded=false;
+
+if(shot){
+  const staged=stageShot(shot);
+  world=staged.world; mode=staged.mode; banner=staged.banner||''; bannerWarn=!!staged.bannerWarn;
+  if(staged.save) save={...save,...staged.save};
 }
-function save() {
-  try { localStorage.setItem('angin-nusa-save', JSON.stringify(profile)); } catch { /* offline ok */ }
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  canvas.width=Math.floor(innerWidth*dpr); canvas.height=Math.floor(innerHeight*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
 }
+addEventListener('resize',resize); resize();
 
-function beginMission(idx) {
-  missionIdx = Math.max(0, Math.min(59, idx));
-  state = startMission(profile, missionIdx);
-  prevPhase = state.phase; prevRings = 0; prevThermal = false;
-  screen = 'fly';
+function startFlight(){
+  world=makeWorld(missionIdx,save.upgrades,7+missionIdx);
+  // Takeoff: start airborne south of pickup island, heading to ring.
+  const a=world.ring;
+  world.plane.x=a.x-Math.sin(world.plane.heading)*1500;
+  world.plane.y=a.y-Math.cos(world.plane.heading)*1500;
+  world.plane.alt=520;
+  mode='flight'; paused=false; autopilot=false; rewarded=false;
+  prevCargo=world.cargo; prevThermal=false;
+  audio.ensure(); audio.click();
+  statusEl.textContent=`Misi ${world.mission.id}: ambil paket ${world.mission.cargo}, antar antar-pulau.`;
 }
-
-addEventListener('keydown', (e) => {
-  initAudio();
-  const k = e.key.toLowerCase();
-  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-  if (keys.has(k)) return;
-  keys.add(k);
-  if (k === 'm' && screen === 'fly') { /* map only from title */ }
-  if (k === '0') toggleMute();
-
-  if (screen === 'title') {
-    if (k === 'enter' || k === ' ') beginMission(Math.min(profile.unlocked - 1, 59));
-    if (k === 'h') { screen = 'hangar'; sel = 0; }
-    if (k === 'm') { screen = 'map'; mapSel = Math.min(profile.unlocked - 1, 59); }
-  } else if (screen === 'hangar') {
-    if (k === 'arrowleft' || k === 'a') sel = (sel + UPGRADES.length - 1) % UPGRADES.length;
-    if (k === 'arrowright' || k === 'd') sel = (sel + 1) % UPGRADES.length;
-    if (k === 'enter') { if (buyUpgrade(profile, UPGRADES[sel].id)) { sfx.buy(); save(); } }
-    if (k === 'escape' || k === 'h') screen = 'title';
-  } else if (screen === 'map') {
-    if (k === 'arrowleft' || k === 'a') mapSel = Math.max(0, mapSel - 1);
-    if (k === 'arrowright' || k === 'd') mapSel = Math.min(59, mapSel + 1);
-    if (k === 'enter' && mapSel + 1 <= profile.unlocked) beginMission(mapSel);
-    if (k === 'escape' || k === 'm') screen = 'title';
-  } else if (screen === 'fly') {
-    if (k === 'escape') screen = 'title';
-    if (k === 'r') beginMission(missionIdx);
-  } else if (screen === 'end') {
-    if (k === 'enter') beginMission(state.phase === 'done' ? Math.min(59, missionIdx + 1) : missionIdx);
-    if (k === 'h') { screen = 'hangar'; sel = 0; }
-    if (k === 'escape') screen = 'title';
+function finishFlight(){
+  mode='end';
+  if(world.state==='delivered'&&!rewarded){
+    rewarded=true; save.coins+=world.mission.reward;
+    if(!save.done.includes(world.mission.id)) save.done.push(world.mission.id);
+    save.mission=Math.min(59,missionIdx+1); persist(); audio.deliver();
+  } else if(world.state==='crashed') audio.crash();
+}
+function upgradeAt(mx,my,W,H){
+  const px=W*0.585,py=40,pw=W*0.375,ph=H*0.645; let ly=py+ph*0.36+80;
+  UPGRADES.forEach((u,i)=>{
+    const uy=ly+84+i*36;
+    if(mx>px+18&&mx<px+pw-18&&my>uy-17&&my<uy+21){
+      const lvl=save.upgrades[u.id]||0, cost=80+lvl*70;
+      if(lvl<4&&save.coins>=cost){save.coins-=cost;save.upgrades[u.id]=lvl+1;persist();audio.ensure();audio.pickup();
+        world=makeWorld(missionIdx,save.upgrades,7);}
+      else {audio.ensure();audio.click();}
+    }
+  });
+}
+canvas.addEventListener('pointerdown',e=>{
+  audio.ensure();
+  const W=innerWidth,H=innerHeight,mx=e.clientX,my=e.clientY;
+  mouse.down=true;mouse.x=mx;mouse.y=my;
+  if(mode==='title'){
+    for(const b of titleButtons(W,H)){
+      if(mx>=b.x&&mx<=b.x+b.w&&my>=b.y&&my<=b.y+b.h){
+        if(b.id==='fly') startFlight();
+        else {missionIdx=(missionIdx+(b.id==='next'?1:59))%60;save.mission=missionIdx;persist();
+          world=makeWorld(missionIdx,save.upgrades,7);audio.click();}
+        return;
+      }
+    }
+    upgradeAt(mx,my,W,H);
+  } else if(mode==='end'){ mode='title'; missionIdx=clamp(save.mission||0,0,59);
+    world=makeWorld(missionIdx,save.upgrades,7); }
+});
+canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;});
+addEventListener('pointerup',()=>mouse.down=false);
+addEventListener('keydown',e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(e.key.toLowerCase())) e.preventDefault();
+  audio.ensure();
+  if(mode==='title'){
+    if(e.key==='Enter'||e.key===' ') startFlight();
+    if(e.key==='ArrowRight'||e.key.toLowerCase()==='d'){missionIdx=(missionIdx+1)%60;world=makeWorld(missionIdx,save.upgrades,7);}
+    if(e.key==='ArrowLeft'||e.key.toLowerCase()==='a'){missionIdx=(missionIdx+59)%60;world=makeWorld(missionIdx,save.upgrades,7);}
+  } else if(mode==='flight'){
+    if(e.key.toLowerCase()==='p') paused=!paused;
+    if(e.key.toLowerCase()==='a') autopilot=!autopilot;
+    if(e.key.toLowerCase()==='m') audio.muted=!audio.muted;
+    if(e.key==='Escape'){mode='title';world=makeWorld(missionIdx,save.upgrades,7);}
+  } else if(mode==='end'&&(e.key==='Enter'||e.key===' ')){
+    mode='title';missionIdx=clamp(save.mission||0,0,59);world=makeWorld(missionIdx,save.upgrades,7);
   }
 });
-addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-canvas.addEventListener('pointerdown', () => {
-  initAudio();
-  if (screen === 'title') beginMission(Math.min(profile.unlocked - 1, 59));
-  else if (screen === 'end') beginMission(state.phase === 'done' ? Math.min(59, missionIdx + 1) : missionIdx);
-});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 
-// mouse steering: hold and move — plane banks toward pointer, pitch by height
-let mouse = null;
-canvas.addEventListener('pointermove', (e) => {
-  const r = canvas.getBoundingClientRect();
-  mouse = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, down: e.buttons > 0 };
-});
-
-function input() {
-  const has = (...ks) => ks.some((k) => keys.has(k));
-  let roll = (has('arrowright', 'd') ? 1 : 0) - (has('arrowleft', 'a') ? 1 : 0);
-  let pitch = (has('arrowup') ? 1 : 0) - (has('arrowdown') ? 1 : 0);
-  let throttle = (has('w', 'shift') ? 1 : 0) - (has('s', 'control') ? 1 : 0);
-  if (mouse && mouse.down && screen === 'fly') {
-    roll = Math.max(-1, Math.min(1, (mouse.x - 0.5) * 2.6));
-    pitch = Math.max(-1, Math.min(1, (0.5 - mouse.y) * 2.2));
-    throttle = 0.4;
+function readInput(){
+  if(autopilot) return autopilotInput(world);
+  let pitch=0,bank=0,throttle=0;
+  if(keys['arrowup']||keys['i']) pitch+=1;
+  if(keys['arrowdown']||keys['k']) pitch-=1;
+  if(keys['arrowleft']||keys['j']) bank-=1;
+  if(keys['arrowright']||keys['l']) bank+=1;
+  if(keys['w']) throttle+=1;
+  if(keys['s']) throttle-=1;
+  if(mouse.down&&mode==='flight'){
+    bank=clamp((mouse.x/innerWidth-0.5)*2.4,-1,1);
+    pitch=clamp((0.5-mouse.y/innerHeight)*2.2,-1,1);
+    throttle=0.4;
   }
-  return { roll, pitch, throttle };
+  return {pitch,bank,throttle};
 }
-
-function finishMission() {
-  if (state.phase === 'done') {
-    profile.coins += state.reward || 0;
-    profile.stars[state.mission.id] = Math.max(profile.stars[state.mission.id] || 0, state.stars || 1);
-    profile.unlocked = Math.min(60, Math.max(profile.unlocked, state.mission.id + 1));
-    save();
-    sfx.win();
-  } else {
-    sfx.crash();
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  const W=innerWidth,H=innerHeight;
+  if(mode==='flight'&&!paused&&!shot){
+    stepWorld(world,readInput(),dt);
+    if(world.cargo!==prevCargo){prevCargo=world.cargo;if(world.cargo==='carried')audio.pickup();}
+    if(world.inThermal&&!prevThermal) audio.thermal();
+    prevThermal=world.inThermal;
+    if(world.state!=='flying') finishFlight();
+  } else if(mode==='title'&&!shot){
+    world.time+=dt; world.plane.prop+=dt*14;
+    world.plane.bank=Math.sin(world.time*0.4)*0.16;
   }
-  screen = 'end';
-}
-
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-  t += dt;
-
-  if (screen === 'fly') {
-    step(state, input(), dt);
-    if (state.ringsHit > prevRings) { sfx.ring(); prevRings = state.ringsHit; }
-    if (state.phase === 'deliver' && prevPhase === 'pickup') sfx.pickup();
-    if (state.inThermal && !prevThermal) sfx.thermal();
-    prevPhase = state.phase; prevThermal = state.inThermal;
-    if (['done', 'crashed', 'dry'].includes(state.phase)) finishMission();
-  }
-  updateAudio(state, screen === 'fly');
-
-  if (screen === 'title') {
-    // gentle demo flight behind the title
-    step(state, botInput(state), dt * 0.7);
-    if (['done', 'crashed', 'dry'].includes(state.phase)) state = startMission(profile, missionIdx);
-    drawTitle(ctx, state, t, profile);
-  } else if (screen === 'fly') drawFlight(ctx, state, t);
-  else if (screen === 'hangar') drawHangar(ctx, profile, sel);
-  else if (screen === 'map') drawMap(ctx, profile, mapSel);
-  else if (screen === 'end') drawEnd(ctx, state, t, profile);
-
+  if(mode==='title') drawTitle(ctx,world,W,H,save);
+  else if(mode==='end') drawEnd(ctx,world,W,H);
+  else drawScene(ctx,world,W,H,{banner:shot?banner:(paused?'JEDA — tekan P untuk lanjut':autopilot?'AUTOPILOT AKTIF — tekan A untuk manual':''),bannerWarn});
+  audio.update(world,mode==='flight'&&!paused);
   requestAnimationFrame(frame);
 }
-
-// --- screenshot staging + autotest (also used to verify the build headlessly) ---
-if (params.has('shot')) {
-  const { state: s, profile: p, t: tt } = stageShot(params.get('shot'));
-  if (params.get('shot') === 'title') drawTitle(ctx, s, tt, p);
-  else if (params.get('shot') === 'win') drawEnd(ctx, s, tt, p);
-  else if (params.get('shot') === 'hangar') drawHangar(ctx, p, 1);
-  else if (params.get('shot') === 'map') drawMap(ctx, p, 11);
-  else drawFlight(ctx, s, tt);
-} else if (params.has('autotest')) {
-  const prof = newProfile();
-  let wins = 0, crashes = 0;
-  for (let m = 0; m < 12; m++) {
-    const s = startMission(prof, m);
-    for (let i = 0; i < 60 * 180 && !['done', 'crashed', 'dry'].includes(s.phase); i++) step(s, botInput(s), 1 / 60);
-    if (s.phase === 'done') wins++; else crashes++;
-  }
-  ctx.fillStyle = '#082f49'; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#ffffff'; ctx.font = '800 30px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText(`AUTOTEST: ${wins}/12 misi selesai oleh autopilot · ${crashes} gagal · ${COUNTS.islands} pulau · ${COUNTS.missions} misi`, W / 2, H / 2);
-  document.title = `autotest wins=${wins}`;
-} else {
-  requestAnimationFrame(frame);
-}
+requestAnimationFrame(frame);
