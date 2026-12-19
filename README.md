@@ -4,62 +4,63 @@
 
 # ANGIN NUSA — Thermal Courier
 
-**Antar paket antar-pulau Nusantara: naik GRATIS lewat spiral thermal emas,
-hindari dinding badai, sampai sebelum bahan bakar habis.**
+**antar paket antar-pulau · naik spiral thermal · hindari dinding badai**
 
-A complete archipelago flight game in a chase camera over recognisable
-island terrain — volcanoes, palm atolls, harbours, lighthouses and courier
-runways — with the aircraft in frame, instruments lit, a gold target ring
-with a light pillar over the destination island, and altitude / speed /
-heading on the HUD:
+**24 pulau · 60 misi · 6 cuaca · upgrade**
 
-**24 islands · 5 regions · 60 courier missions · 6 weathers (clear, windy,
-storm wall, golden dawn, red dusk, sea fog) · 4 upgrade tracks × 4 levels
-(engine, thermal wing, extra tank, teak hull) · bonus rings · minimap with
-route + thermals · generative engine/wind audio · fully offline, zero
-image/audio files.**
+Game terbang chase-view pseudo-3D dari Nusa Creative Network. Kamu kurir udara
+kepulauan Nusa: ambil paket di ring emas pulau asal, antar ke ring emas pulau
+tujuan. Bahan bakar terbatas — naiklah **spiral thermal emas** untuk mendaki
+gratis dan menghemat fuel, dan jangan menembus **dinding badai** yang merusak
+lambung pesawat.
 
-## The twist
+## Isi game
 
-Fuel is tight on purpose. Spiral **thermal columns** (gold helixes over the
-sea) lift the plane for free — throttle back inside one and you climb while
-barely burning fuel. **Storm walls** are dark cloud bands with rain and
-lightning that shake and damage the hull; skirt them, or ride a thermal
-above them. Every mission: fly through the gold parcel ring at the origin
-island, then deliver through the ring over the destination before the tank
-runs dry. Stars, coins and unlocks persist; spend coins in the hangar.
+- **24 pulau** bernama di **5 wilayah** (Selat Barat, Laut Tengah, Gugus Timur,
+  Tanjung Utara, Pesisir Selatan) — gunung vulkanik berasap, mercusuar,
+  pelabuhan, desa, pohon palem, runway perspektif bermarka lampu.
+- **60 misi** pengantaran (kopi, obat desa, surat pos, rempah…) dengan hadiah
+  koin, par waktu, dan bonus hemat bahan bakar + waktu di thermal.
+- **6 cuaca**: Cerah Emas, Angin Pasat, Awan Rendah, Gerimis Tropis, Dinding
+  Badai, Kabut Pagi — memengaruhi angin, hujan, kabut, dan kekuatan thermal.
+- **4 track upgrade × 4 level** di hangar: Mesin, Tangki, Lambung, Sayap.
+- Instrumen lengkap: ALT / SPEED / HDG besar, pita kompas ter-clip dengan bug
+  arah ring, minimap kepulauan, artificial horizon, gauge FUEL/HULL/THR.
+- Flight model: throttle, pitch, bank, stall, thermal lift, kerusakan badai,
+  turbulensi, angin samping, autopilot (tombol A), audio generatif WebAudio.
+- Progres tersimpan di `localStorage`. Main offline, tanpa aset eksternal.
 
-## Play
+## Cara main
 
-Keyboard + mouse, desktop browser, offline.
+| Input | Aksi |
+| --- | --- |
+| `W` / `S` | throttle naik / turun |
+| `↑` `↓` (atau `I`/`K`) | pitch |
+| `←` `→` (atau `J`/`L`) | bank / belok |
+| Tahan mouse | kendali bank + pitch mengikuti posisi mouse |
+| `A` | autopilot on/off |
+| `P` | jeda |
+| `M` | mute |
+| `Esc` | kembali ke hangar |
 
-- `←` `→` / `A` `D` bank & turn · `↑` `↓` pitch · `W`/`S` throttle
-- Hold mouse and move to steer · `R` restart mission · `0` mute
-- Title: `ENTER` fly · `H` hangar/upgrades · `M` mission map (60 missions)
-
-HUD: ALT ft, SPEED kt, FUEL seconds, heading compass tape (U/T/S/B),
-artificial horizon, mission card, target bearing arrow, archipelago minimap.
-
-## Run it
-
-```sh
-node serve.ts
-# open http://localhost:8080
-```
-
-Self-test (autopilot flies the first 12 missions):
-open `http://localhost:8080/?autotest=1`.
-Screenshot staging: `?shot=cover|thermal|storm|title|win|hangar|map`.
+Di hangar: pilih misi dengan tombol `‹ MISI` / `MISI ›`, klik baris upgrade
+untuk membeli, lalu **TERBANG**. Terbang menembus ring emas untuk mengambil dan
+mengantar paket. Screenshot deterministik: `?shot=cover|thermal|storm|title`.
 
 ## Layout
 
-- `main.ts` — hands the entry in (copies `game/` + `screenshots/`, writes the dossier)
-- `vendor/makefun-game.ts` — kit library, unchanged
-- `game/src/data.js` — 24 islands, 5 regions, 60 missions, 6 weathers, upgrades
-- `game/src/world.js` — flight model (energy, stall, thermal lift, storm damage), autopilot
-- `game/src/render.js` — pseudo-3D chase camera, procedural islands/thermals/storms, HUD
-- `game/src/audio.js` — generative engine, wind and chimes (WebAudio)
-- `game/src/main.js` — screens, input, save, autotest
-- `game/src/shots.js` — deterministic screenshot staging
+```
+game/index.html        halaman game (canvas fullscreen)
+game/src/data.js       24 pulau, 5 wilayah, 60 misi, 6 cuaca, upgrade
+game/src/world.js      flight model + simulasi + autopilot/autotest (pure, tanpa DOM)
+game/src/render.js     renderer pseudo-3D chase-view + HUD + title/hangar
+game/src/audio.js      audio generatif WebAudio (mesin, angin, stinger)
+game/src/main.js       loop, layar, input keyboard+mouse, save
+game/src/shots.js      staging screenshot deterministik
+screenshots/           1-cover, 2-thermal, 3-storm, 4-title (1200×750)
+main.ts / vendor/      kit make.fun (dossier)
+serve.ts               server lokal: node serve.ts → http://localhost:8080
+shots.json             daftar screenshot untuk kit
+```
 
-MIT licensed. Original art, names and code; no network requests at runtime.
+Jalankan lokal: `node serve.ts`, buka http://localhost:8080.
