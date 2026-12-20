@@ -13,8 +13,8 @@ const shot=params.get('shot');
 const audio=new GameAudio();
 
 let save={coins:0,done:[],upgrades:{engine:0,tank:0,hull:0,wing:0},mission:0};
-try{ const raw=localStorage.getItem('angin-nusa-v2'); if(raw) save={...save,...JSON.parse(raw)}; }catch(e){}
-function persist(){ try{localStorage.setItem('angin-nusa-v2',JSON.stringify(save));}catch(e){} }
+try{ const raw=localStorage.getItem('angin-nusa-v3'); if(raw) save={...save,...JSON.parse(raw)}; }catch(e){}
+function persist(){ try{localStorage.setItem('angin-nusa-v3',JSON.stringify(save));}catch(e){} }
 
 let mode='title'; // title | flight | end
 let missionIdx=clamp(save.mission||0,0,59);
@@ -45,7 +45,7 @@ function startFlight(){
   mode='flight'; paused=false; autopilot=false; rewarded=false;
   prevCargo=world.cargo; prevThermal=false;
   audio.ensure(); audio.click();
-  statusEl.textContent=`Misi ${world.mission.id}: ambil paket ${world.mission.cargo}, antar antar-pulau.`;
+  statusEl.textContent=`Mission ${world.mission.id}: pick up the ${world.mission.cargo}, deliver it island to island. Thread the race gates for bonus.`;
 }
 function finishFlight(){
   mode='end';
@@ -137,7 +137,7 @@ function frame(now){
   }
   if(mode==='title') drawTitle(ctx,world,W,H,save);
   else if(mode==='end') drawEnd(ctx,world,W,H);
-  else drawScene(ctx,world,W,H,{banner:shot?banner:(paused?'JEDA — tekan P untuk lanjut':autopilot?'AUTOPILOT AKTIF — tekan A untuk manual':''),bannerWarn});
+  else drawScene(ctx,world,W,H,{banner:shot?banner:(paused?'PAUSED — press P to resume':autopilot?'AUTOPILOT ON — press A for manual':''),bannerWarn});
   audio.update(world,mode==='flight'&&!paused);
   requestAnimationFrame(frame);
 }

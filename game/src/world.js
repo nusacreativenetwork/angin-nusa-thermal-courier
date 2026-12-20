@@ -28,6 +28,14 @@ export function makeWorld(missionIdx=0, upgrades={engine:0,tank:0,hull:0,wing:0}
   }
   const clouds=[];
   for(let i=0;i<46;i++) clouds.push({x:-6500+rnd()*13000, y:-4200+rnd()*10000, alt:950+rnd()*750, s:0.7+rnd()*1.5, seed:rnd()*100});
+  // Race gates: 5 slalom gates along the route. Thread them in order for score + time bonus.
+  const gates=[];
+  const pxn=Math.cos(Math.atan2(b.x-a.x,b.y-a.y)), pyn=-Math.sin(Math.atan2(b.x-a.x,b.y-a.y));
+  for(let i=0;i<5;i++){
+    const t=0.18+0.16*i, off=(i%2?1:-1)*(200+rnd()*220);
+    gates.push({x:lerp(a.x,b.x,t)+pxn*off, y:lerp(a.y,b.y,t)+pyn*off,
+                alt:620+((i*173)%420), r:340, done:false});
+  }
   const heading=Math.atan2(b.x-a.x, b.y-a.y); // 0 = north (+y), clockwise
   return {
     mission:m, weather, upgrades:{...upgrades}, seed,
@@ -36,10 +44,10 @@ export function makeWorld(missionIdx=0, upgrades={engine:0,tank:0,hull:0,wing:0}
             hull: 100+upgrades.hull*25, hullMax:100+upgrades.hull*25, prop:0 },
     cargo:'pickup', // pickup -> carried -> delivered
     ring:{ x:a.x, y:a.y, alt:a.h+340, kind:'pickup' },
-    thermals, storms, clouds,
+    thermals, storms, clouds, gates, gateIdx:0,
     time:0, score:0, message:'', messageT:0, inThermal:false, inStorm:false, stall:false,
     state:'flying', // flying | delivered | crashed
-    stats:{thermalTime:0, fuelUsed:0, minHull:100},
+    stats:{thermalTime:0, fuelUsed:0, minHull:100, gates:0},
   };
 }
 export function setRingToDestination(w){
@@ -83,7 +91,7 @@ export function stepWorld(w, input, dt){
   // Fuel: throttle burns; thermal climbing is free (that's the twist).
   const burn=(0.22+p.throttle*1.05)*(w.inThermal?0.30:1)*dt*0.30;
   p.fuel=Math.max(0,p.fuel-burn); w.stats.fuelUsed+=burn;
-  if(p.fuel<=0){ p.throttle=0; say(w,'⛽ Bahan bakar habis! Meluncur ke ring!'); }
+  if(p.fuel<=0){ p.throttle=0; say(w,'OUT OF FUEL! Glide to the ring!'); }
   // Storm damage + turbulence.
   w.inStorm=false;
   for(const s of w.storms){
@@ -94,25 +102,32 @@ export function stepWorld(w, input, dt){
       p.alt+=Math.sin(w.time*5.3+s.phase)*dt*26*k;
     }
   }
-  if(w.inStorm) say(w,'⚠ DINDING BADAI — keluar sekarang!');
+  if(w.inStorm) say(w,'STORM WALL — get out now!');
   w.stats.minHull=Math.min(w.stats.minHull,p.hull);
   // Ground / sea / island collision.
   const ground=groundHeight(p.x,p.y);
   if(p.alt<=Math.max(24,ground+18)){
-    if(p.speed<62 && Math.abs(p.vspeed)<6 && ground>40){ p.alt=ground+18; p.speed*=0.92; say(w,'Mendarat kasar di pantai…'); }
-    else { w.state='crashed'; say(w, ground>40?'💥 Menabrak pulau!':'💥 Jatuh ke laut!'); }
+    if(p.speed<62 && Math.abs(p.vspeed)<6 && ground>40){ p.alt=ground+18; p.speed*=0.92; say(w,'Rough beach landing…'); }
+    else { w.state='crashed'; say(w, ground>40?'You hit the island!':'Down in the sea!'); }
   }
-  if(p.hull<=0){ w.state='crashed'; say(w,'💥 Lambung hancur diterjang badai!'); }
+  if(p.hull<=0){ w.state='crashed'; say(w,'Hull torn apart by the storm!'); }
   p.alt=clamp(p.alt,0,3200);
   // Ring pickup / delivery.
   const rd=Math.hypot(p.x-w.ring.x,p.y-w.ring.y), rAlt=Math.abs(p.alt-w.ring.alt);
   if(rd<300 && rAlt<260){
     if(w.cargo==='pickup'){ w.cargo='carried'; setRingToDestination(w); w.score+=150;
-      say(w,`📦 Paket ${w.mission.cargo} terambil! Antar ke ${ISLANDS[w.mission.to].name}`); }
+      say(w,`Picked up ${w.mission.cargo}! Deliver to ${ISLANDS[w.mission.to].name}`); }
     else if(w.cargo==='carried'){ w.cargo='delivered'; w.state='delivered';
       const fuelBonus=Math.round(p.fuel*3), timeBonus=Math.max(0,Math.round((w.mission.par-w.time)*2));
       w.score+=w.mission.reward+fuelBonus+timeBonus+Math.round(w.stats.thermalTime*8);
-      say(w,`🎉 Terkirim! +${w.mission.reward} koin`); }
+      say(w,`Delivered! +${w.mission.reward} coins`); }
+  }
+  // Race gate check (current gate only, in order).
+  const gate=w.gates[w.gateIdx];
+  if(gate && Math.hypot(p.x-gate.x,p.y-gate.y)<gate.r && Math.abs(p.alt-gate.alt)<300){
+    gate.done=true; w.gateIdx++; w.stats.gates++;
+    const bonus=120+w.gateIdx*40; w.score+=bonus; w.time=Math.max(0,w.time-4);
+    say(w, w.gateIdx>=w.gates.length ? `ALL GATES CLEAR! +${bonus}` : `GATE ${w.gateIdx}/${w.gates.length} CLEAR! +${bonus} · -4s`);
   }
   if(w.messageT>0) w.messageT-=dt;
   return w;
@@ -164,5 +179,5 @@ export function autotest(missionIdx=0, maxSeconds=420){
   while(w.state==='flying' && t<maxSeconds){ stepWorld(w,autopilotInput(w),dt); t+=dt; }
   return {mission:w.mission.id,state:w.state,time:Math.round(t),score:Math.round(w.score),
           fuelLeft:Math.round(w.plane.fuel),hull:Math.round(w.plane.hull),
-          thermalTime:Math.round(w.stats.thermalTime),cargo:w.cargo};
+          thermalTime:Math.round(w.stats.thermalTime),cargo:w.cargo,gates:w.stats.gates};
 }

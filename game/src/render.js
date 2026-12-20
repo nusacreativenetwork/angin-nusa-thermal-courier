@@ -36,7 +36,26 @@ function drawSky(ctx,w,cam){
     ctx.fillStyle=glow;ctx.fillRect(sx-H*0.45,sy-H*0.45,H*0.9,H*0.9);
     ctx.beginPath();ctx.arc(sx,sy,H*0.045,0,7);ctx.fillStyle='#fff3c4';ctx.fill();
     ctx.beginPath();ctx.arc(sx,sy,H*0.034,0,7);ctx.fillStyle='#ffe89a';ctx.fill();
+    // Lens flare ghosts toward screen centre
+    for(const [t,fr,al] of [[0.35,26,.14],[0.62,15,.18],[0.95,40,.09],[1.3,11,.16]]){
+      const fx=sx+(cam.cx-sx)*t, fy=sy+(H*0.52-sy)*t;
+      ctx.beginPath();ctx.arc(fx,fy,fr,0,7);ctx.strokeStyle=`rgba(255,226,160,${al+0.10})`;ctx.lineWidth=2;ctx.stroke();
+      ctx.beginPath();ctx.arc(fx,fy,fr,0,7);ctx.fillStyle=`rgba(255,214,140,${al*0.55})`;ctx.fill();}
   }
+  // Distant island ridges on the horizon (parallax depth)
+  if(!stormy){
+    const ridge=(base,amp,col,seed)=>{const r2=mulberry(seed);ctx.beginPath();ctx.moveTo(-20,cam.horizon+6);
+      for(let x=-20;x<=W+20;x+=46){const y=cam.horizon+2-Math.abs(Math.sin(x*0.004+seed))*amp-r2()*amp*0.45;
+        ctx.lineTo(x,y);}ctx.lineTo(W+20,cam.horizon+6);ctx.closePath();ctx.fillStyle=col;ctx.fill();};
+    ridge(0,H*0.075,'rgba(64,104,140,.42)',31);
+    ridge(0,H*0.045,'rgba(46,88,116,.55)',77);
+  }
+  // Bird flock (deterministic drift)
+  if(!stormy){ctx.strokeStyle='rgba(20,44,62,.75)';ctx.lineWidth=2.1;ctx.lineCap='round';
+    for(let i=0;i<7;i++){const bx=((i*173+w.time*26)%(W+240))-120, by=H*0.16+((i*53)%70)+Math.sin(w.time*2+i)*4;
+      const flap=Math.sin(w.time*7+i*1.7)*4.5, bs=8+(i%3)*2.4;
+      ctx.beginPath();ctx.moveTo(bx-bs,by-flap);ctx.quadraticCurveTo(bx-bs*0.4,by+2.5,bx,by);
+      ctx.quadraticCurveTo(bx+bs*0.4,by+2.5,bx+bs,by-flap);ctx.stroke();}}
   // Distant cloud bands
   const rnd=mulberry(99);
   ctx.save();
@@ -103,6 +122,11 @@ function drawIsland(ctx,w,cam,isl,idx){
   ctx.save();
   // Shallow halo + sand
   ctx.beginPath();ctx.ellipse(q.x,baseY+ry*0.12,rx*1.18,ry*1.22,0,0,7);ctx.fillStyle='rgba(94,219,208,.40)';ctx.fill();
+  // Animated foam surf rings
+  for(let fr=0;fr<3;fr++){const ph=((w.time*0.22+fr/3+idx*0.13)%1);
+    ctx.beginPath();ctx.ellipse(q.x,baseY+ry*0.10,rx*(1.04+ph*0.30),ry*(1.08+ph*0.34),0,0,7);
+    ctx.strokeStyle=`rgba(255,255,255,${0.55*(1-ph)})`;ctx.lineWidth=Math.max(1.2,rx*0.014);
+    ctx.setLineDash([rx*0.16,rx*0.10]);ctx.lineDashOffset=-w.time*14-fr*30;ctx.stroke();ctx.setLineDash([]);}
   ctx.beginPath();ctx.ellipse(q.x,baseY,rx,ry,0,0,7);
   const sand=ctx.createLinearGradient(q.x-rx,baseY-ry,q.x+rx,baseY+ry);
   sand.addColorStop(0,'#f7e3ac');sand.addColorStop(.6,'#eecf8d');sand.addColorStop(1,'#d9ae67');
@@ -193,7 +217,7 @@ function drawIsland(ctx,w,cam,isl,idx){
   }
   // Name label for near / destination islands
   const isDest=idx===w.mission.to||idx===w.mission.from;
-  if(!w._title&&(rx>105||isDest)&&q.f>0&&q.f<6500&&baseY+ry+16<cam.H-152&&!(Math.abs(q.x-cam.cx)<310&&baseY>cam.H*0.60)){
+  if(!w._title&&(rx>105||isDest)&&q.f>0&&q.f<6500&&q.x>95&&q.x<cam.W-95&&baseY+ry+16<cam.H-152&&!(Math.abs(q.x-cam.cx)<310&&baseY>cam.H*0.60)){
     const label=isl.name.toUpperCase();
     ctx.font=`800 ${clamp(rx*0.085,11,17)}px ${FONT}`;
     const tw=ctx.measureText(label).width;
@@ -243,7 +267,7 @@ function drawThermal(ctx,w,cam,t){
   // Label (kept clear of the aircraft: above the spiral midpoint, offset right)
   if(base.f>250&&base.f<5200&&rx>26&&!w.suppressThermalLabel&&!w._title){
     const mid=cam.proj(t.x,t.y,1150);
-    const label=active?'+THERMAL LIFT — naik gratis!':'THERMAL';
+    const label=active?'+THERMAL LIFT — free climb!':'THERMAL';
     ctx.font=`800 ${active?17:13}px ${FONT}`;const tw=ctx.measureText(label).width;
     const lx=clamp(mid.x+rx*0.55,tw/2+14,cam.W-tw/2-14), ly=clamp(mid.y-8,96,cam.H-170);
     if((ly<175&&lx<450)||mid.x<95||mid.x>cam.W-95) {ctx.restore();return;}
@@ -288,7 +312,7 @@ function drawStorm(ctx,w,cam,s){
     ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=Math.max(1,rx*0.008);ctx.stroke();
   }
   if(base.f>300&&base.f<5600&&rx>40&&s===w.storms[0]&&!w._title&&top.x<cam.W-70&&top.x>70){
-    const label='DINDING BADAI';
+    const label='STORM WALL';
     ctx.font=`800 14px ${FONT}`;const tw=ctx.measureText(label).width;
     const lx=clamp(top.x,tw/2+14,cam.W-tw/2-14), ly=clamp(top.y-rx*0.30,152,cam.H-220);
     rr(ctx,lx-tw/2-12,ly-15,tw+24,30,15);ctx.fillStyle='rgba(64,16,22,.9)';ctx.fill();
@@ -325,7 +349,7 @@ function drawRing(ctx,w,cam){
       ctx.beginPath();ctx.moveTo(0,-R*0.11);ctx.lineTo(R*0.09,R*0.07);ctx.lineTo(-R*0.09,R*0.07);ctx.closePath();
       ctx.fillStyle='#fff3c4';ctx.fill();ctx.restore();}
     // Label above ring
-    if(!w._title){ const label=(w.ring.kind==='pickup'?'AMBIL PAKET':'ANTAR PAKET')+` · ${(dist/100).toFixed(1)} km`;
+    if(!w._title){ const label=(w.ring.kind==='pickup'?'PICK UP':'DELIVER')+` · ${(dist/100).toFixed(1)} km`;
     ctx.font='800 15px '+FONT;const tw=ctx.measureText(label).width;
     const ly=Math.max(q.y-R-38,150);
     rr(ctx,q.x-tw/2-12,ly-15,tw+24,30,15);ctx.fillStyle='rgba(122,72,0,.92)';ctx.fill();
@@ -341,6 +365,36 @@ function drawRing(ctx,w,cam){
     text(ctx,`${(dist/100).toFixed(1)} km`,ex,ey+34,15,'#ffe9b0','center',800);
   }
   ctx.restore();
+}
+function drawGates(ctx,w,cam){
+  if(!w.gates) return;
+  w.gates.forEach((gate,i)=>{
+    if(gate.done||i>w.gateIdx+1) return; // only next gate (+ faint preview of the one after)
+    const q=cam.proj(gate.x,gate.y,gate.alt); if(q.f<60) return;
+    const R=clamp(270*q.scale,13,150), next=i===w.gateIdx;
+    ctx.save();
+    ctx.shadowColor=next?'rgba(64,224,255,.95)':'rgba(64,180,220,.5)';ctx.shadowBlur=next?20:8;
+    ctx.beginPath();ctx.ellipse(q.x,q.y,R,R*0.94,0,0,7);
+    ctx.strokeStyle=next?'#22d3ee':'rgba(103,197,230,.75)';ctx.lineWidth=clamp(R*0.11,3.5,14);ctx.stroke();
+    ctx.shadowBlur=0;
+    ctx.beginPath();ctx.ellipse(q.x,q.y,R,R*0.94,0,0,7);
+    ctx.strokeStyle='rgba(230,250,255,.9)';ctx.lineWidth=clamp(R*0.038,1.4,5);ctx.stroke();
+    // Pylons with flags
+    for(const side of [-1,1]){const gnd=cam.proj(gate.x+side*gate.r*0.92,gate.y,0);
+      ctx.strokeStyle='rgba(20,60,80,.65)';ctx.lineWidth=clamp(R*0.05,1.6,5);
+      ctx.beginPath();ctx.moveTo(q.x+side*R,q.y);ctx.lineTo(gnd.x,gnd.y);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(q.x+side*R,q.y-R*0.06);ctx.lineTo(q.x+side*R+side*R*0.34,q.y+R*0.05);
+      ctx.lineTo(q.x+side*R,q.y+R*0.16);ctx.closePath();
+      ctx.fillStyle=next?'#f43f5e':'rgba(244,63,94,.7)';ctx.fill();}
+    if(next&&!w._title&&R>26){
+      const label=`RACE GATE ${i+1}/${w.gates.length}`;
+      ctx.font='800 14px '+FONT;const tw=ctx.measureText(label).width;
+      const ly=Math.max(q.y-R-34,150), lx=clamp(q.x,tw/2+14,cam.W-tw/2-14);
+      rr(ctx,lx-tw/2-12,ly-15,tw+24,30,15);ctx.fillStyle='rgba(6,58,78,.92)';ctx.fill();
+      ctx.strokeStyle='#22d3ee';ctx.lineWidth=1.4;ctx.stroke();
+      text(ctx,label,lx,ly+1,14,'#c9f4ff','center',800);}
+    ctx.restore();
+  });
 }
 function drawClouds(ctx,w,cam){
   const sorted=[...w.clouds].map(c=>({c,q:cam.proj(c.x,c.y,c.alt)})).filter(o=>o.q.f>150).sort((a,b)=>b.q.f-a.q.f);
@@ -369,11 +423,22 @@ function drawPlane(ctx,w,cam){
   const cx=W/2, cy=H*0.665+Math.sin(w.time*1.7)*3-p.pitch*26;
   const S=H/750; // design scale
   // Shadow on sea below
-  const sh=cam.proj(p.x+180,p.y-140,0);
-  if(sh.f>-50){ctx.save();ctx.translate(clamp(sh.x,cx-260,cx+260),clamp(sh.y,cy+90,H-40));ctx.rotate(-p.bank*0.5);
-    ctx.beginPath();ctx.ellipse(0,0,150*S,20*S,0,0,7);ctx.fillStyle='rgba(4,34,52,.34)';ctx.fill();
-    ctx.beginPath();ctx.ellipse(0,0,44*S,30*S,0,0,7);ctx.fill();ctx.restore();}
-  ctx.save();ctx.translate(cx,cy);ctx.rotate(p.bank*0.92);ctx.scale(S,S);
+  const sh=cam.proj(p.x+230,p.y-190,0);
+  if(sh.f>-50){ctx.save();ctx.translate(clamp(sh.x,cx-300,cx+320),clamp(sh.y,cy+96,H-36));ctx.rotate(-p.bank*0.55);
+    ctx.fillStyle='rgba(4,34,52,.36)';
+    ctx.beginPath();ctx.ellipse(0,0,168*S,17*S,0,0,7);ctx.fill();            // wing shadow
+    ctx.beginPath();ctx.ellipse(0,4*S,30*S,52*S,0,0,7);ctx.fill();          // fuselage shadow
+    ctx.beginPath();ctx.ellipse(0,48*S,64*S,11*S,0,0,7);ctx.fill();         // tail shadow
+    ctx.restore();}
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(p.bank*0.95);ctx.scale(S,S*0.80); // foreshorten: rear chase view, not top-down
+  // Wingtip contrails streaming toward camera
+  if(p.speed>46){for(const side of [-1,1]){
+    for(let pass=0;pass<3;pass++){ctx.beginPath();
+      for(let i=0;i<=18;i++){const t=i/18;
+        const vx=side*(238+t*96+Math.sin(t*7+w.time*6+side)*7*t), vy=-14+t*300;
+        i?ctx.lineTo(vx,vy):ctx.moveTo(vx,vy);}
+      ctx.strokeStyle=w.inThermal?`rgba(255,230,160,${0.34-pass*0.10})`:`rgba(255,255,255,${0.40-pass*0.12})`;
+      ctx.lineWidth=9-pass*2.6;ctx.lineCap='round';ctx.stroke();}}}
   ctx.lineJoin='round';
   // Wingtip vortices in thermal / hard bank
   if(w.inThermal||Math.abs(p.bank)>0.45){
@@ -384,31 +449,31 @@ function drawPlane(ctx,w,cam){
       ctx.lineWidth=3.2;ctx.stroke();}
   }
   // Prop blur (front, seen over the nose) + spinner
-  ctx.beginPath();ctx.ellipse(0,-88,64,17,0,0,7);ctx.fillStyle='rgba(30,40,50,.30)';ctx.fill();
-  ctx.beginPath();ctx.ellipse(0,-88,64,17,0,0,7);ctx.strokeStyle='rgba(240,248,255,.5)';ctx.lineWidth=2;ctx.stroke();
+  ctx.beginPath();ctx.ellipse(0,-90,78,20,0,0,7);ctx.fillStyle='rgba(30,40,50,.30)';ctx.fill();
+  ctx.beginPath();ctx.ellipse(0,-90,78,20,0,0,7);ctx.strokeStyle='rgba(240,248,255,.5)';ctx.lineWidth=2;ctx.stroke();
   for(let i=0;i<3;i++){const a=p.prop+i*2.094;
-    ctx.save();ctx.translate(0,-88);ctx.rotate(0);ctx.scale(1,0.27);ctx.rotate(a);
-    ctx.beginPath();ctx.ellipse(30,0,32,7,0,0,7);ctx.fillStyle='rgba(38,32,28,.55)';ctx.fill();ctx.restore();}
+    ctx.save();ctx.translate(0,-90);ctx.rotate(0);ctx.scale(1,0.27);ctx.rotate(a);
+    ctx.beginPath();ctx.ellipse(36,0,38,7,0,0,7);ctx.fillStyle='rgba(38,32,28,.55)';ctx.fill();ctx.restore();}
   // Main wing (swept, red with cream tips + roundels)
   for(const side of [-1,1]){
     const wg=ctx.createLinearGradient(0,-30,0,42);
     wg.addColorStop(0,'#e84a3c');wg.addColorStop(.55,'#c93327');wg.addColorStop(1,'#96231c');
     ctx.beginPath();
-    ctx.moveTo(side*26,-26);ctx.lineTo(side*196,-2);ctx.quadraticCurveTo(side*244,4,side*246,20);
-    ctx.quadraticCurveTo(side*244,34,side*196,36);ctx.lineTo(side*30,34);ctx.closePath();
+    ctx.moveTo(side*26,-22);ctx.lineTo(side*192,-48);ctx.quadraticCurveTo(side*244,-52,side*248,-34);
+    ctx.quadraticCurveTo(side*248,-16,side*196,2);ctx.lineTo(side*30,34);ctx.closePath();
     ctx.fillStyle=wg;ctx.fill();ctx.strokeStyle='rgba(70,14,10,.8)';ctx.lineWidth=2.4;ctx.stroke();
     // cream tip
-    ctx.beginPath();ctx.moveTo(side*196,-2);ctx.quadraticCurveTo(side*244,4,side*246,20);
-    ctx.quadraticCurveTo(side*244,34,side*196,36);ctx.lineTo(side*196,-2);ctx.closePath();
+    ctx.beginPath();ctx.moveTo(side*192,-48);ctx.quadraticCurveTo(side*244,-52,side*248,-34);
+    ctx.quadraticCurveTo(side*248,-16,side*196,2);ctx.lineTo(side*192,-48);ctx.closePath();
     ctx.fillStyle='#fff1d6';ctx.fill();
     // aileron line + roundel
     ctx.strokeStyle='rgba(90,18,12,.55)';ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(side*70,26);ctx.lineTo(side*190,29);ctx.stroke();
-    ctx.beginPath();ctx.ellipse(side*150,15,21,10,0,0,7);ctx.fillStyle='#fff6e3';ctx.fill();
-    ctx.beginPath();ctx.ellipse(side*150,15,13,6.2,0,0,7);ctx.fillStyle='#1d6f9f';ctx.fill();
-    ctx.beginPath();ctx.ellipse(side*150,15,5.5,2.8,0,0,7);ctx.fillStyle=GOLD;ctx.fill();
+    ctx.beginPath();ctx.moveTo(side*70,16);ctx.lineTo(side*188,-4);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(side*148,-20,21,10,side*-0.16,0,7);ctx.fillStyle='#fff6e3';ctx.fill();
+    ctx.beginPath();ctx.ellipse(side*148,-20,13,6.2,side*-0.16,0,7);ctx.fillStyle='#1d6f9f';ctx.fill();
+    ctx.beginPath();ctx.ellipse(side*148,-20,5.5,2.8,side*-0.16,0,7);ctx.fillStyle=GOLD;ctx.fill();
     // nav light
-    ctx.beginPath();ctx.arc(side*240,19,5,0,7);ctx.fillStyle=side<0?'#ff4757':'#2ed573';
+    ctx.beginPath();ctx.arc(side*242,-33,5,0,7);ctx.fillStyle=side<0?'#ff4757':'#2ed573';
     ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;
   }
   // Fuselage (tapered, shaded)
@@ -525,6 +590,9 @@ function drawMinimap(ctx,w,cam){
     ctx.strokeStyle='rgba(255,209,102,.9)';ctx.lineWidth=1.6;ctx.stroke();}
   for(const st of w.storms){ctx.beginPath();ctx.arc(mapX(st.x),mapY(st.y),Math.max(6,st.r/150),0,7);
     ctx.fillStyle='rgba(52,64,84,.78)';ctx.fill();ctx.strokeStyle='#ff8fa3';ctx.lineWidth=1.2;ctx.stroke();}
+  if(w.gates) w.gates.forEach((g,i)=>{if(g.done)return;
+    ctx.beginPath();ctx.arc(mapX(g.x),mapY(g.y),i===w.gateIdx?5:3.6,0,7);
+    ctx.strokeStyle='#22d3ee';ctx.lineWidth=i===w.gateIdx?2.4:1.5;ctx.stroke();});
   // Ring + plane arrow
   ctx.beginPath();ctx.arc(mapX(w.ring.x),mapY(w.ring.y),6.5,0,7);
   ctx.strokeStyle=GOLD;ctx.lineWidth=2.6;ctx.stroke();
@@ -533,7 +601,7 @@ function drawMinimap(ctx,w,cam){
   ctx.fillStyle='#fff';ctx.fill();ctx.strokeStyle='#c93327';ctx.lineWidth=1.6;ctx.stroke();ctx.restore();
   ctx.restore();
   text(ctx,'N',x+s-17,y+17,14,GOLD,'center',800);
-  text(ctx,'PETA',x+30,y+17,11,'#bfe3f5','center',800);
+  text(ctx,'MAP',x+30,y+17,11,'#bfe3f5','center',800);
 }
 function bar(ctx,x,y,w2,h,frac,color,label,value){
   text(ctx,label,x,y+h/2,12,'#bfe3f5','left',800);
@@ -550,13 +618,13 @@ function drawHUD(ctx,w,cam,opts={}){
   panel(ctx,16,16,cw,ch,0.80);
   ctx.fillStyle='#c93327';rr(ctx,16,16,8,ch,4);ctx.fill();
   text(ctx,'ANGIN NUSA — Thermal Courier',38,40,22,'#fff6e3','left',800);
-  text(ctx,'antar paket antar-pulau · naik spiral thermal',38,66,14.5,'#cfeaf7','left',600);
-  text(ctx,'hindari dinding badai',38,86,14.5,'#cfeaf7','left',600);
-  text(ctx,CONTENT_LINE,38,110,14,GOLD,'left',800);
-  text(ctx,`M${w.mission.id} · ${w.mission.cargo}`,38,128,12.5,'#9fd3e8','left',700);
+  text(ctx,'deliver packages island to island',38,66,14.5,'#cfeaf7','left',600);
+  text(ctx,'ride thermal spirals · dodge storm walls',38,86,14.5,'#cfeaf7','left',600);
+  text(ctx,CONTENT_LINE,38,110,13.5,GOLD,'left',800);
+  text(ctx,`M${w.mission.id} · ${w.mission.cargo} · GATES ${w.stats?w.stats.gates:0}/${w.gates?w.gates.length:5}`,38,128,12.5,'#9fd3e8','left',700);
   // Destination chip under minimap
   const dest=ISLANDS[w.mission.to];
-  const chip=`${w.cargo==='pickup'?'AMBIL':w.cargo==='carried'?'ANTAR':'SELESAI'} → ${dest.name} · ${(distToRing(w)/100).toFixed(1)} km`;
+  const chip=`${w.cargo==='pickup'?'PICK UP':w.cargo==='carried'?'DELIVER':'DONE'} → ${dest.name} · ${(distToRing(w)/100).toFixed(1)} km`;
   ctx.font='800 14px '+FONT;const tw=ctx.measureText(chip).width;
   panel(ctx,W-tw-52,182,tw+36,34,0.82);
   text(ctx,chip,W-tw-34,200,14,'#ffe9b0','left',800);
@@ -569,7 +637,7 @@ function drawHUD(ctx,w,cam,opts={}){
     ctx.strokeStyle=opts.bannerWarn?'#ff8fa3':GOLD;ctx.lineWidth=1.8;ctx.stroke();
     text(ctx,banner,W/2,by+22,19,'#fff6e3','center',800);
   }
-  if(w.stall){text(ctx,'STALL! Turunkan hidung — tambah throttle',W/2,152,19,'#ff8fa3','center',800);}
+  if(w.stall){text(ctx,'STALL! Nose down — add throttle',W/2,152,19,'#ff8fa3','center',800);}
   // Flight-path marker
   ctx.save();ctx.translate(W/2,H*0.44-p.pitch*40);
   ctx.strokeStyle='rgba(255,246,227,.92)';ctx.lineWidth=2.6;
@@ -593,7 +661,7 @@ function drawHUD(ctx,w,cam,opts={}){
   const vsArrow=p.vspeed>0.6?'▲':p.vspeed<-0.6?'▼':'■';
   text(ctx,`${vsArrow} ${Math.abs(p.vspeed*3.2).toFixed(0)} m/s`,gx+72,gy+102,13,p.vspeed>=0?'#95d5b2':'#ffb3ab','center',800);
   text(ctx,w.weather.name,gx+204,gy+102,13,'#bfe3f5','center',700);
-  text(ctx,`skor ${Math.round(w.score)}`,gx+336,gy+102,13,GOLD,'center',800);
+  text(ctx,`score ${Math.round(w.score)}`,gx+336,gy+102,13,GOLD,'center',800);
   // Artificial horizon (bottom centre)
   const hx=W/2,hy=H-78,hr=44;
   panel(ctx,hx-62,H-140,124,124,0.80);
@@ -615,7 +683,7 @@ function drawHUD(ctx,w,cam,opts={}){
   bar(ctx,rx2+18,ry+16,rw-36,17,p.fuel/p.fuelMax,p.fuel/p.fuelMax<0.22?'#ff5d47':'#ffb703','FUEL',`${Math.round(p.fuel)} L`);
   bar(ctx,rx2+18,ry+46,rw-36,17,p.hull/p.hullMax,p.hull/p.hullMax<0.35?'#ff5d47':'#2ec4b6','HULL',`${Math.round(p.hull)}`);
   bar(ctx,rx2+18,ry+76,rw-36,17,p.throttle,'#7bd3f7','THR',`${Math.round(p.throttle*100)}%`);
-  const chip2=w.inThermal?'THERMAL LIFT AKTIF':w.inStorm?'DI DALAM BADAI!':w.cargo==='carried'?'PAKET DI PESAWAT':'MENUJU RING EMAS';
+  const chip2=w.inThermal?'THERMAL LIFT ACTIVE':w.inStorm?'INSIDE THE STORM!':w.cargo==='carried'?'CARGO ON BOARD':'HEADING TO GOLD RING';
   text(ctx,chip2,rx2+rw/2,ry+108,12.5,w.inStorm?'#ff8fa3':w.inThermal?'#ffe27a':'#bfe3f5','center',800);
   // Rain overlay
   if(w.weather.rain>0){
@@ -638,6 +706,7 @@ export function drawScene(ctx,w,W,H,opts={}){
   drawClouds(ctx,w,cam);
   for(const s of w.storms) drawStorm(ctx,w,cam,s);
   for(const t of w.thermals) drawThermal(ctx,w,cam,t);
+  drawGates(ctx,w,cam);
   drawRing(ctx,w,cam);
   drawPlane(ctx,w,cam);
   // Golden vignette
@@ -648,9 +717,9 @@ export function drawScene(ctx,w,W,H,opts={}){
 }
 export function titleButtons(W,H){
   return [
-    {id:'fly',x:W*0.055,y:H*0.735,w:250,h:58,label:'TERBANG'},
-    {id:'prev',x:W*0.055,y:H*0.645,w:118,h:44,label:'‹ MISI'},
-    {id:'next',x:W*0.055+132,y:H*0.645,w:118,h:44,label:'MISI ›'},
+    {id:'fly',x:W*0.055,y:H*0.735,w:250,h:58,label:'FLY'},
+    {id:'prev',x:W*0.055,y:H*0.645,w:118,h:44,label:'‹ MISSION'},
+    {id:'next',x:W*0.055+132,y:H*0.645,w:118,h:44,label:'MISSION ›'},
   ];
 }
 export function drawTitle(ctx,w,W,H,save={}){
@@ -662,10 +731,10 @@ export function drawTitle(ctx,w,W,H,save={}){
   text(ctx,'NUSA CREATIVE NETWORK',x,64,14,'#9fd3e8','left',800);
   text(ctx,'ANGIN NUSA',x,122,76,'#fff6e3','left',800);
   text(ctx,'— Thermal Courier',x+4,176,34,GOLD,'left',800);
-  text(ctx,'antar paket antar-pulau · naik spiral thermal',x,222,19,'#e6f4fb','left',600);
-  text(ctx,'hindari dinding badai',x,250,19,'#e6f4fb','left',600);
+  text(ctx,'deliver packages island to island · ride thermal spirals',x,222,18,'#e6f4fb','left',600);
+  text(ctx,'thread race gates · dodge storm walls',x,250,18,'#e6f4fb','left',600);
   // Content chips
-  const chips=['24 pulau','60 misi','6 cuaca','4 track upgrade'];
+  const chips=['24 islands','60 missions','6 weathers','race gates'];
   let chipX=x;
   for(const c of chips){ctx.font='800 15px '+FONT;const tw=ctx.measureText(c).width+30;
     rr(ctx,chipX,282,tw,36,18);ctx.fillStyle='rgba(255,209,102,.16)';ctx.fill();
@@ -674,9 +743,9 @@ export function drawTitle(ctx,w,W,H,save={}){
   // Selected mission card
   const m=w.mission;
   panel(ctx,x,H*0.455,430,118,0.86);
-  text(ctx,`MISI ${m.id} · ${m.title.split(': ')[1]}`,x+22,H*0.455+30,19,'#fff6e3','left',800);
-  text(ctx,`Paket: ${m.cargo} untuk ${m.client}`,x+22,H*0.455+60,15.5,'#cfeaf7','left',600);
-  text(ctx,`Jarak ${m.dist.toFixed(1)} km · Cuaca ${w.weather.name} · Hadiah ${m.reward} koin`,x+22,H*0.455+88,15.5,GOLD,'left',700);
+  text(ctx,`MISSION ${m.id} · ${m.title.split(': ')[1]}`,x+22,H*0.455+30,19,'#fff6e3','left',800);
+  text(ctx,`Cargo: ${m.cargo} for ${m.client}`,x+22,H*0.455+60,15.5,'#cfeaf7','left',600);
+  text(ctx,`${m.dist.toFixed(1)} km · ${w.weather.name} · reward ${m.reward} coins`,x+22,H*0.455+88,15.5,GOLD,'left',700);
   // Buttons
   for(const b of titleButtons(W,H)){
     rr(ctx,b.x,b.y,b.w,b.h,14);
@@ -684,13 +753,13 @@ export function drawTitle(ctx,w,W,H,save={}){
     ctx.strokeStyle=b.id==='fly'?'#ffe9b0':'rgba(159,211,232,.7)';ctx.lineWidth=1.8;ctx.stroke();
     text(ctx,b.label,b.x+b.w/2,b.y+b.h/2+1,b.id==='fly'?24:17,b.id==='fly'?'#4a2c00':'#e6f4fb','center',800);
   }
-  text(ctx,`Koin: ${save.coins||0} · Misi selesai: ${(save.done||[]).length}/60`,x,H*0.735+92,15,'#cfeaf7','left',700);
-  text(ctx,'W/S throttle · ↑↓ pitch · ←→ bank · A autopilot · P jeda',x,H-34,14.5,'rgba(230,244,251,.88)','left',600);
+  text(ctx,`Coins: ${save.coins||0} · Missions done: ${(save.done||[]).length}/60`,x,H*0.735+92,15,'#cfeaf7','left',700);
+  text(ctx,'W/S throttle · ↑↓ pitch · ←→ bank · A autopilot · P pause',x,H-34,14.5,'rgba(230,244,251,.88)','left',600);
   // Right: archipelago map + hangar depth panel
   const px=W*0.585,py=40,pw=W*0.375,ph=H*0.645;
   panel(ctx,px,py,pw,ph,0.86);
-  text(ctx,'PETA KEPULAUAN NUSA',px+22,py+32,17,'#fff6e3','left',800);
-  text(ctx,'5 wilayah · 24 pulau',px+pw-22,py+32,13,'#9fd3e8','right',700);
+  text(ctx,'NUSA ARCHIPELAGO MAP',px+22,py+32,17,'#fff6e3','left',800);
+  text(ctx,'5 regions · 24 islands',px+pw-22,py+32,13,'#9fd3e8','right',700);
   const mx=v=>px+26+(v+6500)/13000*(pw-52), my=v=>py+56+(1-(v+4200)/10200)*(ph*0.36);
   const a=ISLANDS[m.from],b=ISLANDS[m.to];
   ctx.strokeStyle='rgba(255,209,102,.9)';ctx.lineWidth=2.4;ctx.setLineDash([7,5]);
@@ -709,8 +778,8 @@ export function drawTitle(ctx,w,W,H,save={}){
     ctx.beginPath();ctx.arc(lx+6,ly,6,0,7);ctx.fillStyle=r.color;ctx.fill();
     text(ctx,r.name,lx+18,ly,12,'#dceef7','left',700);lx+=rw3;}
   // Hangar upgrades
-  text(ctx,'HANGAR — UPGRADE',px+22,ly+34,16,'#fff6e3','left',800);
-  text(ctx,'klik baris untuk upgrade',px+pw-22,ly+34,12,'#9fd3e8','right',600);
+  text(ctx,'HANGAR — UPGRADES',px+22,ly+34,16,'#fff6e3','left',800);
+  text(ctx,'click a row to upgrade',px+pw-22,ly+34,12,'#9fd3e8','right',600);
   UPGRADES.forEach((u,i)=>{
     const uy=ly+60+i*36, lvl=(save.upgrades&&save.upgrades[u.id])||0;
     rr(ctx,px+18,uy-16,pw-36,34,10);ctx.fillStyle='rgba(255,255,255,.07)';ctx.fill();
@@ -719,16 +788,16 @@ export function drawTitle(ctx,w,W,H,save={}){
     text(ctx,u.levels[lvl],px+128,uy+2,13.5,'#cfeaf7','left',600);
     for(let k=0;k<4;k++){rr(ctx,px+pw-196+k*26,uy-8,20,16,4);
       ctx.fillStyle=k<lvl?GOLD:'rgba(255,255,255,.16)';ctx.fill();}
-    text(ctx,lvl>=4?'MAX':`${80+lvl*70} koin`,px+pw-34,uy+2,12.5,GOLD,'right',800);
+    text(ctx,lvl>=4?'MAX':`${80+lvl*70} coins`,px+pw-34,uy+2,12.5,GOLD,'right',800);
   });
   // Mission strip bottom-right
   const sy=py+ph+18;
   panel(ctx,px,sy,pw,H-sy-30,0.84);
-  text(ctx,'60 MISI PENGANTARAN',px+22,sy+28,15,'#fff6e3','left',800);
+  text(ctx,'60 DELIVERY MISSIONS',px+22,sy+28,15,'#fff6e3','left',800);
   for(let i=0;i<5;i++){const mm=i===0?m:MISSIONS[(m.id-1+i)%60];
     const done=(save.done||[]).includes(mm.id);
     text(ctx,`${done?'✓':'○'} ${mm.title}`,px+22,sy+58+i*26,13.5,i===0?GOLD:'#cfeaf7','left',i===0?800:600);
-    text(ctx,`${mm.reward} koin`,px+pw-22,sy+58+i*26,13,'#9fd3e8','right',700);}
+    text(ctx,`${mm.reward} coins`,px+pw-22,sy+58+i*26,13,'#9fd3e8','right',700);}
 }
 export function drawEnd(ctx,w,W,H){
   drawScene(ctx,w,W,H,{hud:true});
@@ -736,12 +805,13 @@ export function drawEnd(ctx,w,W,H){
   const pw=520,ph=330,x=W/2-pw/2,y=H/2-ph/2;
   panel(ctx,x,y,pw,ph,0.94);
   const win=w.state==='delivered';
-  text(ctx,win?'PAKET TERKIRIM!':'PENERBANGAN GAGAL',W/2,y+58,36,win?GOLD:'#ff8fa3','center',800);
+  text(ctx,win?'PACKAGE DELIVERED!':'FLIGHT FAILED',W/2,y+58,36,win?GOLD:'#ff8fa3','center',800);
   text(ctx,clean(w.message),W/2,y+102,17,'#e6f4fb','center',600);
-  const rows=[['Skor',Math.round(w.score)],['Waktu',`${Math.round(w.time)} dtk`],
-    ['Waktu di thermal',`${Math.round(w.stats.thermalTime)} dtk`],
-    ['Bahan bakar tersisa',`${Math.round(w.plane.fuel)} L`],['Hull',`${Math.round(w.plane.hull)}`]];
-  rows.forEach(([k,v],i)=>{text(ctx,k,x+56,y+148+i*34,16,'#bfe3f5','left',600);
-    text(ctx,String(v),x+pw-56,y+148+i*34,17,'#fff6e3','right',800);});
-  text(ctx,'Enter / klik — kembali ke hangar',W/2,y+ph-30,15,GOLD,'center',800);
+  const rows=[['Score',Math.round(w.score)],['Time',`${Math.round(w.time)} s`],
+    ['Time in thermals',`${Math.round(w.stats.thermalTime)} s`],
+    ['Race gates',`${w.stats.gates}/${w.gates?w.gates.length:5}`],
+    ['Fuel left',`${Math.round(w.plane.fuel)} L`],['Hull',`${Math.round(w.plane.hull)}`]];
+  rows.forEach(([k,v],i)=>{text(ctx,k,x+56,y+142+i*30,16,'#bfe3f5','left',600);
+    text(ctx,String(v),x+pw-56,y+142+i*30,17,'#fff6e3','right',800);});
+  text(ctx,'Enter / click — back to hangar',W/2,y+ph-30,15,GOLD,'center',800);
 }

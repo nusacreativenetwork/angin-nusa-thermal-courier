@@ -1,10 +1,10 @@
-// ANGIN NUSA — Thermal Courier · data: 24 pulau, 5 wilayah, 60 misi, 6 cuaca, upgrade.
+// ANGIN NUSA — Thermal Courier · data: 24 islands, 5 regions, 60 missions, 6 weathers, upgrades, race gates.
 export const REGIONS = [
-  { id:'barat', name:'Selat Barat', color:'#2ec4b6' },
-  { id:'tengah', name:'Laut Tengah', color:'#ffd166' },
-  { id:'timur', name:'Gugus Timur', color:'#ef476f' },
-  { id:'utara', name:'Tanjung Utara', color:'#7bd3f7' },
-  { id:'selatan', name:'Pesisir Selatan', color:'#95d5b2' },
+  { id:'barat', name:'West Strait', color:'#2ec4b6' },
+  { id:'tengah', name:'Central Sea', color:'#ffd166' },
+  { id:'timur', name:'Eastern Cluster', color:'#ef476f' },
+  { id:'utara', name:'North Cape', color:'#7bd3f7' },
+  { id:'selatan', name:'South Coast', color:'#95d5b2' },
 ];
 // x,y in world units (~metres/10). r = radius, h = peak elevation (m), kind for dressing.
 const I = (name,region,x,y,r,h,kind)=>({name,region,x,y,r,h,kind});
@@ -35,21 +35,21 @@ export const ISLANDS = [
   I('Pulau Terakhir','selatan',4400,-2400,680,290,'lighthouse'),
 ];
 export const WEATHERS = [
-  { id:'cerah', name:'Cerah Emas', wind:4, storm:0, rain:0, fog:0, thermal:1.0, desc:'Langit bersih, thermal kuat.' },
-  { id:'berangin', name:'Angin Pasat', wind:14, storm:0, rain:0, fog:0, thermal:0.85, desc:'Angin samping mendorong pesawat.' },
-  { id:'berawan', name:'Awan Rendah', wind:7, storm:0, rain:0, fog:0.35, thermal:0.75, desc:'Awan menutup pandangan ring.' },
-  { id:'gerimis', name:'Gerimis Tropis', wind:9, storm:0.15, rain:0.5, fog:0.2, thermal:0.6, desc:'Hujan ringan, landasan licin.' },
-  { id:'badai', name:'Dinding Badai', wind:22, storm:1, rain:1, fog:0.25, thermal:0.45, desc:'Sel badai merusak hull. Hindari!' },
-  { id:'kabut', name:'Kabut Pagi', wind:3, storm:0, rain:0, fog:0.8, thermal:0.7, desc:'Jarak pandang pendek, andalkan kompas.' },
+  { id:'cerah', name:'Golden Clear', wind:4, storm:0, rain:0, fog:0, thermal:1.0, desc:'Clear sky, strong thermals.' },
+  { id:'berangin', name:'Trade Winds', wind:14, storm:0, rain:0, fog:0, thermal:0.85, desc:'Crosswind pushes the plane.' },
+  { id:'berawan', name:'Low Clouds', wind:7, storm:0, rain:0, fog:0.35, thermal:0.75, desc:'Clouds hide the ring.' },
+  { id:'gerimis', name:'Tropical Drizzle', wind:9, storm:0.15, rain:0.5, fog:0.2, thermal:0.6, desc:'Light rain, slick runway.' },
+  { id:'badai', name:'Storm Wall', wind:22, storm:1, rain:1, fog:0.25, thermal:0.45, desc:'Storm cells damage the hull. Avoid!' },
+  { id:'kabut', name:'Morning Fog', wind:3, storm:0, rain:0, fog:0.8, thermal:0.7, desc:'Short visibility — trust the compass.' },
 ];
 export const UPGRADES = [
-  { id:'engine', name:'Mesin', icon:'⚙', levels:['Standar','Karburator Sport','Turbo Pasat','Mesin Bara','Mesin Kencana'], desc:'+kecepatan & tanjakan tiap level' },
-  { id:'tank', name:'Tangki', icon:'⛽', levels:['40 L','60 L','85 L','115 L','150 L'], desc:'+kapasitas bahan bakar' },
-  { id:'hull', name:'Lambung', icon:'🛡', levels:['Kayu','Kayu Lapis','Aluminium','Komposit','Titan Nusa'], desc:'+ketahanan badai & benturan' },
-  { id:'wing', name:'Sayap', icon:'🪽', levels:['Standar','Sayap Panjang','Sayap Thermal','Sayap Elang','Sayap Garuda'], desc:'+lift thermal, stall lebih lambat' },
+  { id:'engine', name:'Engine', icon:'⚙', levels:['Standard','Sport Carb','Trade Turbo','Ember Engine','Kencana Engine'], desc:'+speed & climb per level' },
+  { id:'tank', name:'Tank', icon:'⛽', levels:['40 L','60 L','85 L','115 L','150 L'], desc:'+fuel capacity' },
+  { id:'hull', name:'Hull', icon:'🛡', levels:['Wood','Plywood','Aluminium','Composite','Nusa Titan'], desc:'+storm & impact resistance' },
+  { id:'wing', name:'Wings', icon:'🪽', levels:['Standard','Long Wing','Thermal Wing','Eagle Wing','Garuda Wing'], desc:'+thermal lift, slower stall' },
 ];
-const CARGO = ['kopi arabika','surat pos','obat desa','rempah pala','ikan segar','kain tenun','bibit padi','suku cadang','mad u hutan','buku sekolah','garam laut','cengkeh','kelapa muda','peta laut','lampu minyak'];
-const CLIENTS = ['Kepala Desa','Bu Sari','Pak Nelayan','Klinik Pulau','Warung Kopi','Sekolah Pesisir','Koperasi','Penjaga Mercusuar','Bidan Desa','Pengrajin Tenun'];
+const CARGO = ['arabica coffee','mail','village medicine','nutmeg spice','fresh fish','woven cloth','rice seedlings','spare parts','wild honey','school books','sea salt','cloves','young coconuts','sea charts','lamp oil'];
+const CLIENTS = ['Village Chief','Mrs. Sari','Old Fisher','Island Clinic','Coffee Stall','Coastal School','Co-op','Lighthouse Keeper','Village Midwife','Weaver'];
 // 60 deterministic missions chaining islands across regions.
 export const MISSIONS = Array.from({length:60},(_,i)=>{
   const from = i % 24;
@@ -61,13 +61,13 @@ export const MISSIONS = Array.from({length:60},(_,i)=>{
   const tier = Math.floor(i/12); // 0..4
   return {
     id:i+1, from, to, dist,
-    cargo: CARGO[i % CARGO.length].replace('mad u','madu'),
+    cargo: CARGO[i % CARGO.length],
     client: CLIENTS[i % CLIENTS.length],
     weather, tier,
     reward: 60 + tier*55 + Math.round(dist*4),
     par: Math.round(90 + dist*14),
-    title: `Misi ${i+1}: ${a.name.replace('Pulau ','')} → ${b.name.replace('Pulau ','')}`,
+    title: `Mission ${i+1}: ${a.name.replace('Pulau ','')} → ${b.name.replace('Pulau ','')}`,
   };
 });
-export const CONTENT_LINE = '24 pulau · 60 misi · 6 cuaca · upgrade';
-export const TWIST_LINE = 'antar paket antar-pulau · naik spiral thermal · hindari dinding badai';
+export const CONTENT_LINE = '24 islands · 60 missions · 6 weathers · upgrades';
+export const TWIST_LINE = 'deliver packages island to island · ride thermal spirals · dodge storm walls';
