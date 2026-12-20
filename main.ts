@@ -3,7 +3,8 @@
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
 // judge reads, with the vendored make.fun library. A starting point, not a winner: ANGIN NUSA — Thermal Courier, a pseudo-3D chase-view flight game: deliver packages between
-// 24 islands across 60 missions, climb golden thermal spirals to save fuel, and avoid storm walls.
+// 24 islands across 60 missions, climb golden thermal spirals to save fuel, thread 5 race gates per
+// mission for score and time bonus, and avoid storm walls.
 // Chase view over recognisable terrain, aircraft in frame with instruments lit (ALT/SPEED/HDG HUD,
 // compass tape, minimap, artificial horizon), golden target ring and perspective runways ahead. Build your own game
 // (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
