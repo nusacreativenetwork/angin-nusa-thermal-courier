@@ -1,5 +1,7 @@
 // Flight model + world simulation. Pure logic (no DOM) so Node autotest can import it.
 import { ISLANDS, MISSIONS, WEATHERS } from './data.js';
+import { makeTraffic, stepTraffic } from './traffic.js';
+import { makeLandingState, stepLanding } from './landing.js';
 
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const lerp=(a,b,t)=>a+(b-a)*t;
@@ -45,6 +47,7 @@ export function makeWorld(missionIdx=0, upgrades={engine:0,tank:0,hull:0,wing:0}
     cargo:'pickup', // pickup -> carried -> delivered
     ring:{ x:a.x, y:a.y, alt:a.h+340, kind:'pickup' },
     thermals, storms, clouds, gates, gateIdx:0,
+    traffic: makeTraffic(seed), landing: makeLandingState(), cockpit:false,
     time:0, score:0, message:'', messageT:0, inThermal:false, inStorm:false, stall:false,
     state:'flying', // flying | delivered | crashed
     stats:{thermalTime:0, fuelUsed:0, minHull:100, gates:0},
@@ -129,6 +132,8 @@ export function stepWorld(w, input, dt){
     const bonus=120+w.gateIdx*40; w.score+=bonus; w.time=Math.max(0,w.time-4);
     say(w, w.gateIdx>=w.gates.length ? `ALL GATES CLEAR! +${bonus}` : `GATE ${w.gateIdx}/${w.gates.length} CLEAR! +${bonus} · -4s`);
   }
+  stepTraffic(w, dt);
+  stepLanding(w, dt);
   if(w.messageT>0) w.messageT-=dt;
   return w;
 }

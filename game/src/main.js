@@ -97,6 +97,8 @@ addEventListener('keydown',e=>{
   } else if(mode==='flight'){
     if(e.key.toLowerCase()==='p') paused=!paused;
     if(e.key.toLowerCase()==='a') autopilot=!autopilot;
+    if(e.key.toLowerCase()==='c'){world.cockpit=!world.cockpit;audio.click();}
+    if(e.key.toLowerCase()==='g'&&world.landing){world.landing.gearDown=!world.landing.gearDown;audio.click();}
     if(e.key.toLowerCase()==='m') audio.muted=!audio.muted;
     if(e.key==='Escape'){mode='title';world=makeWorld(missionIdx,save.upgrades,7);}
   } else if(mode==='end'&&(e.key==='Enter'||e.key===' ')){
@@ -137,7 +139,7 @@ function frame(now){
   }
   if(mode==='title') drawTitle(ctx,world,W,H,save);
   else if(mode==='end') drawEnd(ctx,world,W,H);
-  else drawScene(ctx,world,W,H,{banner:shot?banner:(paused?'PAUSED — press P to resume':autopilot?'AUTOPILOT ON — press A for manual':''),bannerWarn});
+  else drawScene(ctx,world,W,H,{banner:shot?banner:(paused?'PAUSED — press P to resume':autopilot?'AUTOPILOT ON — press A for manual':''),cockpit:world.cockpit,bannerWarn});
   audio.update(world,mode==='flight'&&!paused);
   requestAnimationFrame(frame);
 }

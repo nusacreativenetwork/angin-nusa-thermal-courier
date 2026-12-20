@@ -1,4 +1,4 @@
-// Deterministic screenshot staging: ?shot=cover|thermal|storm|title
+// Deterministic screenshot staging: ?shot=cover|thermal|storm|cockpit|title
 import { makeWorld } from './world.js';
 import { ISLANDS, MISSIONS, WEATHERS } from './data.js';
 
@@ -35,6 +35,21 @@ export function stageShot(name){
     clouds(w,[[-600,-400,1200,1.4],[3600,-1200,1150,1.5],[800,2200,1400,1.7]]);
     return {world:tag(w),mode:'flight',banner:'WARNING: STORM WALL — bank left!',bannerWarn:true};
   }
+
+  if(name==='cockpit'){
+    const w=base(8,'cerah');
+    w.mission={...MISSIONS[8],id:9,from:7,to:10,cargo:'arabica coffee',title:'Mission 9: Tiga \u2192 Kopi',client:'Coffee Stall',dist:16.2,reward:210};
+    // Final approach to Pulau Kopi strip: gear down, on glidepath, PAPI 2W/2R.
+    const ra=10*0.77+0.4, rcx=1900+Math.cos(ra)*740*0.18, rcy=-300-Math.sin(ra)*740*0.18;
+    Object.assign(w.plane,{x:rcx-Math.sin(ra)*2200,y:rcy-Math.cos(ra)*2200,alt:185,heading:ra,speed:67,throttle:0.34,pitch:0.10,bank:0.05,vspeed:-1.1,fuel:24,hull:100});
+    w.cargo='carried'; w.ring={x:1900,y:-300,alt:430,kind:'deliver'};
+    w.cockpit=true; w.landing.gearDown=true; w.landing.phase='approach'; w.landing.approachScore=42;
+    w.thermals=[]; w.storms=[];
+    w.score=1960; w.gateIdx=5; w.stats.gates=5; w.gates.forEach(g=>g.done=true);
+    w.traffic=[];
+    clouds(w,[[-1400,-900,1320,1.1],[2900,-700,1240,1.25],[3500,1600,1460,1.3]]);
+    return {world:tag(w),mode:'flight',banner:'FINAL APPROACH \u00b7 gear down \u00b7 flare at the strip'};
+  }
   // cover + title share the hero composition
   const w=base(8,'cerah');
   w.mission={...MISSIONS[8],id:9,from:7,to:8,cargo:'arabica coffee',title:'Mission 9: Tiga → Emas',client:'Coffee Stall',dist:18.5,reward:210};
@@ -45,7 +60,8 @@ export function stageShot(name){
   w.storms=[{x:5200,y:1500,r:800,phase:1.5}];
   w.score=1480;
   clouds(w,[[-1400,-900,1320,1.1],[2900,-700,1240,1.25],[-2100,900,1520,1.5],[3500,1600,1460,1.3],[-400,3000,1680,1.65],[2300,3200,1600,1.45]]);
+  w.traffic=[{from:21,to:7,t:0.32,speed:0.01,alt:960,color:'#2a9d8f',name:'Rival courier',warned:false}];
   if(name==='title') return {world:tag(w),mode:'title',save:{coins:1240,done:[1,2,3,4,5,6,7,8],upgrades:{engine:2,tank:2,hull:1,wing:2}}};
   return {world:tag(w),mode:'flight'};
 }
-export const SHOT_NAMES=['cover','thermal','storm','title'];
+export const SHOT_NAMES=['cover','thermal','storm','cockpit','title'];

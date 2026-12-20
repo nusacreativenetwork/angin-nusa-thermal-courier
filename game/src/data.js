@@ -69,5 +69,5 @@ export const MISSIONS = Array.from({length:60},(_,i)=>{
     title: `Mission ${i+1}: ${a.name.replace('Pulau ','')} → ${b.name.replace('Pulau ','')}`,
   };
 });
-export const CONTENT_LINE = '24 islands · 60 missions · 6 weathers · upgrades';
+export const CONTENT_LINE = '24 islands · 60 missions · cockpit view · landings';
 export const TWIST_LINE = 'deliver packages island to island · ride thermal spirals · dodge storm walls';

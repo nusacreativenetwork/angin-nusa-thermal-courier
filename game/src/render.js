@@ -1,6 +1,8 @@
 // ANGIN NUSA renderer: pseudo-3D chase view on Canvas2D. Same code runs in browser & Node shots.
 import { ISLANDS, REGIONS, UPGRADES, MISSIONS, CONTENT_LINE, TWIST_LINE } from './data.js';
 import { clamp, lerp, mulberry, headingDeg, angleDiff, distToRing, bearingToRing } from './world.js';
+import { trafficPosition, drawTrafficPlane } from './traffic.js';
+import { drawCockpit } from './cockpit.js';
 
 const FONT='"Liberation Sans","Segoe UI",system-ui,sans-serif';
 const INK='#10222e', GOLD='#ffd166', CREAM='#fff6e3';
@@ -418,6 +420,20 @@ function drawClouds(ctx,w,cam){
     ctx.fillStyle=dark?'rgba(40,56,72,.35)':'rgba(255,176,120,.30)';ctx.fill();
   }
 }
+function drawTraffic(ctx,w,cam){
+  if(!w.traffic) return;
+  for(const tr of w.traffic){
+    const pos=trafficPosition(tr);
+    const q=cam.proj(pos.x,pos.y,tr.alt);
+    if(q.f<180||q.x<-90||q.x>cam.W+90||q.y<40||q.y>cam.H-130) continue;
+    drawTrafficPlane(ctx,q.x,q.y,q.scale,pos.heading,Math.sin(w.time*0.9+tr.t*20)*0.18,tr.color,w.time);
+    if(q.scale>0.16&&!w._title){
+      ctx.font='800 11px '+FONT;const tw=ctx.measureText(tr.name.toUpperCase()).width;
+      rr(ctx,q.x-tw/2-8,q.y-58,tw+16,20,10);ctx.fillStyle='rgba(8,30,44,.72)';ctx.fill();
+      text(ctx,tr.name.toUpperCase(),q.x,q.y-47.5,11,'#cfeaf7','center',800);
+    }
+  }
+}
 function drawPlane(ctx,w,cam){
   const {W,H}=cam,p=w.plane;
   const cx=W/2, cy=H*0.665+Math.sin(w.time*1.7)*3-p.pitch*26;
@@ -615,13 +631,13 @@ function drawHUD(ctx,w,cam,opts={}){
   drawCompass(ctx,w,cam); drawMinimap(ctx,w,cam);
   // Mission / title card (top-left) — title integrated into gameplay frame
   const cw=384,ch=126;
-  panel(ctx,16,16,cw,ch,0.80);
+  if(!w.cockpit){ panel(ctx,16,16,cw,ch,0.80);
   ctx.fillStyle='#c93327';rr(ctx,16,16,8,ch,4);ctx.fill();
   text(ctx,'ANGIN NUSA — Thermal Courier',38,40,22,'#fff6e3','left',800);
   text(ctx,'deliver packages island to island',38,66,14.5,'#cfeaf7','left',600);
   text(ctx,'ride thermal spirals · dodge storm walls',38,86,14.5,'#cfeaf7','left',600);
   text(ctx,CONTENT_LINE,38,110,13.5,GOLD,'left',800);
-  text(ctx,`M${w.mission.id} · ${w.mission.cargo} · GATES ${w.stats?w.stats.gates:0}/${w.gates?w.gates.length:5}`,38,128,12.5,'#9fd3e8','left',700);
+  text(ctx,`M${w.mission.id} · ${w.mission.cargo} · GATES ${w.stats?w.stats.gates:0}/${w.gates?w.gates.length:5} · C cockpit · G gear`,38,128,12.5,'#9fd3e8','left',700); }
   // Destination chip under minimap
   const dest=ISLANDS[w.mission.to];
   const chip=`${w.cargo==='pickup'?'PICK UP':w.cargo==='carried'?'DELIVER':'DONE'} → ${dest.name} · ${(distToRing(w)/100).toFixed(1)} km`;
@@ -644,6 +660,7 @@ function drawHUD(ctx,w,cam,opts={}){
   ctx.beginPath();ctx.arc(0,0,11,0,7);ctx.stroke();
   ctx.beginPath();ctx.moveTo(-34,0);ctx.lineTo(-15,0);ctx.moveTo(15,0);ctx.lineTo(34,0);ctx.moveTo(0,-11);ctx.lineTo(0,-22);ctx.stroke();
   ctx.restore();
+  if(!w.cockpit){
   // Bottom-left: ALT / SPEED / HDG big readouts
   const gw=404,gh=118,gx=16,gy=H-gh-16;
   panel(ctx,gx,gy,gw,gh,0.84);
@@ -685,6 +702,7 @@ function drawHUD(ctx,w,cam,opts={}){
   bar(ctx,rx2+18,ry+76,rw-36,17,p.throttle,'#7bd3f7','THR',`${Math.round(p.throttle*100)}%`);
   const chip2=w.inThermal?'THERMAL LIFT ACTIVE':w.inStorm?'INSIDE THE STORM!':w.cargo==='carried'?'CARGO ON BOARD':'HEADING TO GOLD RING';
   text(ctx,chip2,rx2+rw/2,ry+108,12.5,w.inStorm?'#ff8fa3':w.inThermal?'#ffe27a':'#bfe3f5','center',800);
+  } // end chase-view bottom panels (cockpit gauges replace them)
   // Rain overlay
   if(w.weather.rain>0){
     const rnd=mulberry(Math.floor(w.time*24)+5);
@@ -708,11 +726,13 @@ export function drawScene(ctx,w,W,H,opts={}){
   for(const t of w.thermals) drawThermal(ctx,w,cam,t);
   drawGates(ctx,w,cam);
   drawRing(ctx,w,cam);
-  drawPlane(ctx,w,cam);
+  drawTraffic(ctx,w,cam);
+  if(!(opts.cockpit||w.cockpit)) drawPlane(ctx,w,cam);
   // Golden vignette
   const vg=ctx.createRadialGradient(W/2,H/2,H*0.42,W/2,H/2,H*0.95);
   vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(20,16,40,.34)');
   ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  if(opts.cockpit||w.cockpit) drawCockpit(ctx,w,W,H);
   if(opts.hud!==false) drawHUD(ctx,w,cam,opts);
 }
 export function titleButtons(W,H){
@@ -734,7 +754,7 @@ export function drawTitle(ctx,w,W,H,save={}){
   text(ctx,'deliver packages island to island · ride thermal spirals',x,222,18,'#e6f4fb','left',600);
   text(ctx,'thread race gates · dodge storm walls',x,250,18,'#e6f4fb','left',600);
   // Content chips
-  const chips=['24 islands','60 missions','6 weathers','race gates'];
+  const chips=['24 islands','60 missions','cockpit view','landings'];
   let chipX=x;
   for(const c of chips){ctx.font='800 15px '+FONT;const tw=ctx.measureText(c).width+30;
     rr(ctx,chipX,282,tw,36,18);ctx.fillStyle='rgba(255,209,102,.16)';ctx.fill();
@@ -754,7 +774,7 @@ export function drawTitle(ctx,w,W,H,save={}){
     text(ctx,b.label,b.x+b.w/2,b.y+b.h/2+1,b.id==='fly'?24:17,b.id==='fly'?'#4a2c00':'#e6f4fb','center',800);
   }
   text(ctx,`Coins: ${save.coins||0} · Missions done: ${(save.done||[]).length}/60`,x,H*0.735+92,15,'#cfeaf7','left',700);
-  text(ctx,'W/S throttle · ↑↓ pitch · ←→ bank · A autopilot · P pause',x,H-34,14.5,'rgba(230,244,251,.88)','left',600);
+  text(ctx,'W/S throttle · ↑↓ pitch · ←→ bank · C cockpit · G gear · A autopilot',x,H-34,14.5,'rgba(230,244,251,.88)','left',600);
   // Right: archipelago map + hangar depth panel
   const px=W*0.585,py=40,pw=W*0.375,ph=H*0.645;
   panel(ctx,px,py,pw,ph,0.86);
