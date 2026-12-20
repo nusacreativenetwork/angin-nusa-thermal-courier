@@ -6,7 +6,7 @@
 
 **deliver packages island to island · ride thermal spirals · dodge storm walls**
 
-**24 islands · 60 missions · 6 weathers · race gates · upgrades**
+**24 islands · 60 missions · cockpit view · landings · race gates**
 
 A pseudo-3D chase-view flight game from Nusa Creative Network (Indonesia).
 You are the archipelago's air courier: pick up the package at the gold ring
@@ -27,6 +27,14 @@ never punch through a **storm wall**, which tears up your hull.
 - **6 weathers**: Golden Clear, Trade Winds, Low Clouds, Tropical Drizzle,
   Storm Wall, Morning Fog — wind, rain, fog and thermal strength all change.
 - **4 upgrade tracks × 4 levels** in the hangar: Engine, Tank, Hull, Wings.
+- **Cockpit view (key `C`)**: lit steam gauges (speed, attitude, altimeter,
+  heading, vertical speed, fuel), a yoke that turns with your bank, throttle
+  quadrant and gear lever — swap chase camera for the pilot's seat any time.
+- **Real landings**: gear (`G`), PAPI glidepath lights (2 white / 2 red =
+  on path), approach scoring, flare and touchdown grading from
+  "GREASED IT!" to a belly landing if you forget the gear.
+- **Archipelago traffic**: rival couriers, mail seaplanes and clinic flights
+  share the sky on island routes; a close pass pays a near-miss bonus.
 - Full instruments: big ALT / SPEED / HDG readouts, clipped compass tape with
   ring bearing bug, archipelago minimap (route, thermals, storms, gates),
   artificial horizon, FUEL / HULL / THR gauges.
@@ -42,6 +50,8 @@ never punch through a **storm wall**, which tears up your hull.
 | `↑` `↓` (or `I`/`K`) | pitch |
 | `←` `→` (or `J`/`L`) | bank / turn |
 | Hold mouse | bank + pitch follow the mouse |
+| `C` | cockpit / chase camera |
+| `G` | landing gear up/down |
 | `A` | autopilot on/off |
 | `P` | pause |
 | `M` | mute |
@@ -50,7 +60,7 @@ never punch through a **storm wall**, which tears up your hull.
 In the hangar: pick a mission with `‹ MISSION` / `MISSION ›`, click an upgrade
 row to buy, then **FLY**. Fly through the gold ring to pick up and deliver the
 package; thread the cyan race gates on the way. Deterministic screenshots:
-`?shot=cover|thermal|storm|title`.
+`?shot=cover|thermal|storm|cockpit|title`.
 
 ## Layout
 
@@ -61,8 +71,11 @@ game/src/world.js      flight model + simulation + race gates + autopilot/autote
 game/src/render.js     pseudo-3D chase-view renderer + HUD + title/hangar
 game/src/audio.js      generative WebAudio (engine, wind, stingers)
 game/src/main.js       loop, screens, keyboard+mouse input, save
+game/src/cockpit.js    cockpit view: steam gauges, yoke, throttle, gear lever, PAPI
+game/src/landing.js    gear, glidepath, PAPI lights, touchdown grading
+game/src/traffic.js    rival couriers + seaplane traffic, near-miss bonus
 game/src/shots.js      deterministic screenshot staging
-screenshots/           1-cover, 2-thermal, 3-storm, 4-title (1200×750)
+screenshots/           1-cover, 2-thermal, 3-storm, 4-cockpit (1200×750)
 main.ts / vendor/      make.fun kit (dossier)
 serve.ts               local server: node serve.ts → http://localhost:8080
 shots.json             screenshot list for the kit
